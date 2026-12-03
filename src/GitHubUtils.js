@@ -232,7 +232,8 @@ export default class GitHubUtils {
     }
 
     static getSeriesUrl(name, branch, repo) {
-        return 'https://raw.githubusercontent.com/' + encodeURIComponent(repo) + '/' + encodeURIComponent(branch) + '/' + encodeURIComponent(name);
+        const encodeSeg = p => String(p || '').split('/').map(encodeURIComponent).join('/');
+        return 'https://raw.githubusercontent.com/' + encodeSeg(repo) + '/' + encodeSeg(branch) + '/' + encodeURIComponent(name);
     }
 
     static getBase64EncodedSlug(rawGithubUrl) {
@@ -272,7 +273,14 @@ class RepositoryExtension extends Requestable {
      */
     constructor(fullname, auth) {
         super(auth, null, "mercy-preview");
-        this.__fullname = String(fullname || '').split('/').map(s => encodeURIComponent(s)).join('/');
+        if (typeof fullname !== 'string') {
+            throw new TypeError('Invalid repository full name: expected "owner/repo"');
+        }
+        const segments = fullname.split('/').map(s => s.trim());
+        if (segments.length !== 2 || segments.some(s => s.length === 0)) {
+            throw new TypeError('Invalid repository full name: expected "owner/repo"');
+        }
+        this.__fullname = segments.map(s => encodeURIComponent(s)).join('/');
     }
 
     /**

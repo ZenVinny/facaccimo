@@ -439,6 +439,8 @@ export default {
     editChapter(number) {
       let lastVolume = '';
       let lastGroup = '';
+      // sortedChapters is descending (compareChapterNames default isAsc=false),
+      // so keys[0] is the highest chapter; its volume/group seed new chapters.
       let keys = this.sortedChapters;
       if (keys.length > 0) {
         let lastChapter = this.series.chapters[keys[0]];
@@ -524,15 +526,7 @@ export default {
       }
       this.$message.success(added + ' chapter(s) created!');
     },
-    async discard() {
-      const ok = await this.$confirm({
-        title: 'Discard changes?',
-        content: 'All unsaved edits to this series will be lost.',
-        positiveText: 'Discard',
-        negativeText: 'Keep editing',
-        type: 'warning'
-      });
-      if (!ok) return;
+    discard() {
       this.$emit('discard');
     },
     save() {

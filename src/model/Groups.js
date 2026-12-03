@@ -62,7 +62,17 @@ export default class Groups {
         if (typeof imgs === 'string') {
             return imgs;
         }
-        return Array.isArray(imgs) ? imgs.join('\n') : String(imgs);
+        if (Array.isArray(imgs)) {
+            return imgs.map(v => (v == null ? '' : String(v))).join('\n');
+        }
+        if (typeof imgs === 'object') {
+            return Object.values(imgs)
+                .map(v => Array.isArray(v)
+                    ? v.map(x => (x == null ? '' : String(x))).join('\n')
+                    : (v == null ? '' : String(v)))
+                .join('\n');
+        }
+        return String(imgs);
     }
 
 }

@@ -18,7 +18,7 @@ export default class DiscordWebhook {
                 try {
                     const body = await response.json();
                     if (body && typeof body.retry_after === 'number') {
-                        wait = Math.ceil(body.retry_after * 1000);
+                        wait = Math.min(Math.ceil(body.retry_after * 1000), 30000);
                     }
                 } catch (e) { /* ignore */ }
                 if (timer) clearTimeout(timer);

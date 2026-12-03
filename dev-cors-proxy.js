@@ -21,28 +21,8 @@ const UPSTREAM_TIMEOUT_MS = Number.isFinite(parsedTimeout) && parsedTimeout > 0 
 const MAX_BODY_BYTES = Number(process.env.MAX_BODY_BYTES) || 10 * 1024 * 1024;
 
 // Hosts the app legitimately needs to reach through the proxy.
-const DEFAULT_ALLOWED_HOSTS = [
-  'github.com',
-  'api.github.com',
-  'raw.githubusercontent.com',
-  'mangadex.org',
-  'api.mangadex.org',
-  'uploads.mangadex.org',
-  'cubari.moe',
-  'reddit.com',
-  'www.reddit.com',
-  'old.reddit.com',
-  'i.redd.it',
-  'preview.redd.it',
-  'imgur.com',
-  'i.imgur.com',
-  'drive.google.com',
-  'drive.usercontent.google.com',
-  'docs.google.com',
-  'lh3.googleusercontent.com',
-  'api.imgur.com',
-  'v.redd.it'
-];
+// Single source of truth: allowed-hosts.json (shared with src/CorsProxy.js).
+const DEFAULT_ALLOWED_HOSTS = require('./allowed-hosts.json');
 
 function allowedHosts() {
   const env = process.env.ALLOWED_HOSTS;
@@ -121,33 +101,23 @@ const server = http.createServer((req, res) => {
   }
 
   let target = req.url.slice(1);
-  try { target = decodeURIComponent(target); } catch (e) { /* keep raw */ }
   let targetUrl;
   try {
-    const check = new URL(target.startsWith('http') ? target : 'https://' + target);
-    const host = check.hostname.replace(/^\[|\]$/g, '');
-    if (isPrivateOrSpecialHost(host)) {
-      res.writeHead(403, corsHeaders);
-      res.end('Blocked private/loopback host');
-      return;
+    if (!/^https?:\/\//i.test(target)) {
+      const check = new URL('https://' + target);
+      const checkHost = check.hostname.replace(/^\[|\]$/g, '');
+      if (isPrivateOrSpecialHost(checkHost)) {
+        res.writeHead(403, corsHeaders);
+        res.end('Blocked private/loopback host');
+        return;
+      }
+      if (!hostAllowed(checkHost)) {
+        res.writeHead(403, corsHeaders);
+        res.end('Host not allowed');
+        return;
+      }
+      target = check.href;
     }
-    if (!hostAllowed(host)) {
-      res.writeHead(403, corsHeaders);
-      res.end('Host not allowed');
-      return;
-    }
-  } catch (e) {
-    // fall through to normal URL parsing
-  }
-  if (target.startsWith('https://')) {
-    // already a full URL, use as is
-  } else if (target.startsWith('http://')) {
-    // use as is
-  } else {
-    target = 'https://' + target;
-  }
-
-  try {
     targetUrl = new URL(target);
   } catch (e) {
     res.writeHead(400, corsHeaders);

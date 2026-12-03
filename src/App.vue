@@ -162,6 +162,7 @@ export default {
       this.parsingData = true;
       this.series = [];
       let noExt = [];
+      let parseErrors = [];
       let resolveParse;
       const parsePromise = new Promise((res) => { resolveParse = res; });
       this.parsingPromise = parsePromise.finally(() => { this.parsingData = false; });
@@ -191,10 +192,10 @@ export default {
                   data: Series.fromJson(JSON.parse(new TextDecoder().decode(data)))
                 });
               } catch (e) {
-                this.$message.error('Failed to parse ' + file + ': ' + e.message);
+                parseErrors.push(file + ': ' + (e && e.message ? e.message : e));
               }
             }).catch(e => {
-              this.$message.error('Failed to read ' + file + ': ' + (e && e.message ? e.message : e));
+              parseErrors.push(file + ': ' + (e && e.message ? e.message : e));
             }))
           } else if (file.indexOf('.') === -1) {
             promises.push(this.fs.promises.readFile('/' + file, {}).then(data => {
@@ -206,16 +207,23 @@ export default {
                 });
               } catch (e) {
                 // We only check whether those files potentially could be series
-                console.error('Failed to parse extensionless file ' + file + ':', e && e.message ? e.message : e);
+                parseErrors.push(file + ': ' + (e && e.message ? e.message : e));
               }
             }).catch(e => {
-              this.$message.error('Failed to read ' + file + ': ' + (e && e.message ? e.message : e));
+              parseErrors.push(file + ': ' + (e && e.message ? e.message : e));
             }))
           }
         });
         return Promise.all(promises).then(async () => {
           this.loading = false;
           this.loadingStatus = '';
+          if (parseErrors.length > 0) {
+            this.$dialog.warning({
+              title: 'Some files could not be parsed',
+              content: parseErrors.join('\\n'),
+              positiveText: 'OK',
+            });
+          }
           if (noExt.length > 0) {
             // rename files without extension
             let noExtNames = noExt.map(item => String(item.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')).join(', ');
@@ -396,8 +404,66 @@ export default {
       this.originalSeries = structuredClone(series);
       this.seriesOpening = false;
     },
+    seriesFingerprint(series) {
+      const norm = value => {
+        if (value === null || value === undefined) return '';
+        return String(value);
+      };
+      const groupNorm = groups => {
+        const out = Object.create(null);
+        const src = groups && typeof groups === 'object' ? groups : {};
+        for (const gk of Object.keys(src)) {
+          if (gk === '__proto__' || gk === 'constructor' || gk === 'prototype') continue;
+          const v = src[gk];
+          if (Array.isArray(v)) {
+            out[gk] = v.map(x => norm(x));
+          } else if (v && typeof v === 'object') {
+            const inner = Object.create(null);
+            for (const ik of Object.keys(v)) {
+              if (ik === '__proto__' || ik === 'constructor' || ik === 'prototype') continue;
+              const iv = v[ik];
+              inner[ik] = Array.isArray(iv) ? iv.map(x => norm(x)) : norm(iv);
+            }
+            out[gk] = inner;
+          } else {
+            out[gk] = norm(v);
+          }
+        }
+        return out;
+      };
+      const out = Object.create(null);
+      const src = series && typeof series === 'object' ? series : {};
+      for (const k of Object.keys(src)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        if (k === 'chapters') {
+          const chapters = Object.create(null);
+          const csrc = src.chapters && typeof src.chapters === 'object' ? src.chapters : {};
+          for (const ck of Object.keys(csrc)) {
+            if (ck === '__proto__' || ck === 'constructor' || ck === 'prototype') continue;
+            const c = csrc[ck] || {};
+            chapters[ck] = JSON.stringify({
+              title: norm(c.title),
+              volume: norm(c.volume),
+              last_updated: norm(c.last_updated),
+              groups: groupNorm(c.groups)
+            });
+          }
+          out.chapters = chapters;
+        } else {
+          out[k] = norm(src[k]);
+        }
+      }
+      return JSON.stringify(out);
+    },
+    isSeriesDirty() {
+      // After a successful save postSaveSeries resets both dirty and
+      // originalSeries, so the series is clean by definition.
+      if (!this.dirty) return false;
+      if (!this.originalSeries) return true;
+      return this.seriesFingerprint(this.selectedSeries) !== this.seriesFingerprint(this.originalSeries);
+    },
     async discardSeries() {
-      if (this.dirty) {
+      if (this.isSeriesDirty()) {
         const ok = await this.$confirm({
           title: 'Discard changes?',
           content: 'All unsaved edits to this series will be lost.',
@@ -408,7 +474,9 @@ export default {
         if (!ok) return;
       }
       this.page = SERIES_MANAGER_PAGE;
-      this.dirty = false;
+      // Keep dirty=true for a new (unsaved) series: it has no original to
+      // diff against, so it must stay "dirty" until saved or discarded.
+      if (this.originalSeries !== null) this.dirty = false;
     },
     async saveSeries(name, series) {
       this.loadingStatus = 'Saving ' + name;
@@ -454,7 +522,9 @@ export default {
       }
     },
     computeSeriesDiff(oldSeries, newSeries) {
-      const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      // Discord renders plain text/Markdown, not HTML, so HTML-escaping here only
+      // leaks entities like &#39; into the message. Keep values verbatim.
+      const esc = (v) => String(v == null ? '' : v);
       if (!oldSeries) {
         // New series: one entry listing all chapters.
         const chapters = Object.keys(newSeries.chapters || {});
@@ -608,7 +678,8 @@ export default {
     discardChapter() {
       this.page = CHAPTER_MANAGER_PAGE;
       this.restoreChapterScroll();
-      this.dirty = false;
+      // Preserve the series-level dirty flag: discarding an unsaved
+      // chapter edit must not clear unsaved changes made elsewhere.
     },
     saveChapter(key, chapter) {
       this.selectedSeries.chapters[key] = chapter;

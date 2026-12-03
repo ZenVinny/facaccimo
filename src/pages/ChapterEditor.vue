@@ -123,11 +123,13 @@ export default {
       IMPORT_TYPE_IMGUR: 'imgur',
       isProxy: false,
       pages: '',
+      pagesAtProxyOn: '',
       groupName: '',
       originalGroupName: '',
       datetime: new Date(),
       datetimeLocal: '',
       originalDatetimeLocal: '',
+    savedFingerprint: '',
       isImporting: false,
       importType: null,
       importContent: ''
@@ -149,6 +151,10 @@ export default {
     const pad = n => String(n).padStart(2, '0');
     this.datetimeLocal = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     this.originalDatetimeLocal = this.datetimeLocal;
+    // Fingerprint of the chapter as it stands when the editor opens or after
+    // a save; used to show the discard confirmation only when there are
+    // unsaved edits.
+    this.savedFingerprint = this.computeFingerprint();
   },
   watch: {
     chapter() {
@@ -156,10 +162,8 @@ export default {
     },
     isProxy(newVal, oldVal) {
       if (newVal && !oldVal) {
-        this._originalPages = this.pages;
+        this.pagesAtProxyOn = this.pages;
         this.onProxyUrlChange();
-      } else if (!newVal && oldVal && this._originalPages) {
-        this.pages = this._originalPages;
       }
     }
   },
@@ -169,15 +173,39 @@ export default {
         this.chapter.volume = '';
       }
     },
-    async discard() {
-      const ok = await this.$confirm({
-        title: 'Discard changes?',
-        content: 'All unsaved edits to this chapter will be lost.',
-        positiveText: 'Discard',
-        negativeText: 'Keep editing',
-        type: 'warning'
+    computeFingerprint() {
+      const c = this.chapter;
+      let groups = {};
+      if (c && c.groups && typeof c.groups === 'object') {
+        try { groups = JSON.parse(JSON.stringify(c.groups)); } catch (e) { groups = c.groups; }
+      }
+      return JSON.stringify({
+        title: c ? (c.title || '') : '',
+        volume: c ? (c.volume || '') : '',
+        last_updated: c ? (c.last_updated || '') : '',
+        groups,
+        pages: this.pages || '',
+        groupName: this.groupName || '',
+        isProxy: !!this.isProxy,
+        datetimeLocal: this.datetimeLocal || ''
       });
-      if (!ok) return;
+    },
+    hasUnsavedChanges() {
+      return this.computeFingerprint() !== this.savedFingerprint;
+    },
+    async discard() {
+      // Only warn when there are actual unsaved edits; skip the dialog
+      // otherwise (no changes, or changes already saved/sent to GitHub).
+      if (this.hasUnsavedChanges()) {
+        const ok = await this.$confirm({
+          title: 'Discard changes?',
+          content: 'All unsaved edits to this chapter will be lost.',
+          positiveText: 'Discard',
+          negativeText: 'Keep editing',
+          type: 'warning'
+        });
+        if (!ok) return;
+      }
       this.$emit('discard');
     },
     save() {
@@ -190,7 +218,15 @@ export default {
         }
         this.chapter.setLastUpdated(date);
       }
-      const groups = Object.assign({}, this.chapter.groups);
+      // Copy into a null-proto map and drop dangerous keys to avoid
+      // prototype pollution from repo-controlled JSON.
+      const groups = Object.create(null);
+      if (this.chapter.groups && typeof this.chapter.groups === 'object') {
+        for (const k of Object.keys(this.chapter.groups)) {
+          if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+          groups[k] = this.chapter.groups[k];
+        }
+      }
       // '' is a valid group key (chapters created by batch create or imports),
       // so test for the key itself rather than for a truthy name.
       if (this.originalGroupName !== this.groupName &&
@@ -204,6 +240,9 @@ export default {
       }
       Object.assign(groups, Groups.getGroups(this.groupName, this.pages, this.isProxy));
       this.chapter.groups = groups;
+      // The save was accepted; treat the current state as the baseline so
+      // a subsequent discard does not prompt.
+      this.savedFingerprint = this.computeFingerprint();
       this.$emit('save', this.chapterKey, this.chapter);
     },
     openRedditDialog() {

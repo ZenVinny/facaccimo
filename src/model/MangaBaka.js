@@ -1,3 +1,5 @@
+import CorsProxy from '@/CorsProxy';
+
 const API = 'https://api.mangabaka.org';
 const WEIGHT_ORDER = { defining: 0, unweighted: 1, incidental: 2 };
 
@@ -8,7 +10,7 @@ function readJson(response) {
       throw new Error(message);
     });
   }
-  return response.json();
+  return response.json().then(body => (body && typeof body === 'object' ? body : {}));
 }
 
 export default class MangaBaka {
@@ -18,17 +20,17 @@ export default class MangaBaka {
     const safePage = Math.max(1, Number(page) || 1);
     const url = API + '/v2/series/search?q=' + encodeURIComponent(query) +
         '&limit=' + safeLimit + '&page=' + safePage;
-    return fetch(url)
+    return CorsProxy.get(url)
         .then(readJson)
         .then(body => ({
-          results: (body.data || []).map(item => MangaBaka.toSummary(item)),
+          results: (Array.isArray(body.data) ? body.data : []).map(item => MangaBaka.toSummary(item)),
           total: (body.pagination && typeof body.pagination.count === 'number')
-              ? body.pagination.count : (body.data || []).length
+              ? body.pagination.count : (Array.isArray(body.data) ? body.data.length : 0)
         }));
   }
 
   static getSeries(id) {
-    return fetch(API + '/v2/series/' + encodeURIComponent(id) + '?schema=full')
+    return CorsProxy.get(API + '/v2/series/' + encodeURIComponent(id) + '?schema=full')
         .then(readJson)
         .then(body => body.data);
   }

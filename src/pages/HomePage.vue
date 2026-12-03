@@ -157,10 +157,12 @@ export default {
                 });
                 if (email) {
                   target.email = email;
+                  target.busy = false;
                   target.step = 6;
                   target.actionType = this.ACTION_YES_NO;
                 } else {
                   this.$emit('loaded');
+                  target.busy = false;
                 }
               })
               .catch(error => {
@@ -237,7 +239,7 @@ export default {
         target.$emit('finished', {pat: target.pat, username: target.username, repoName: target.repoName, email: target.email, discordWebhook: target.discordWebhook});
       }).catch(async err => {
         target.busy = false;
-        console.log(err);
+        console.error(err);
         const status = err && (err.status || (err.response && err.response.status));
         if (status !== 401 && status !== 403) {
           this.$message.error('Could not reach GitHub: ' + (err && err.message ? err.message : 'unknown error'));
@@ -256,7 +258,12 @@ export default {
           return;
         }
         target.email = value;
-        window.localStorage.setItem('pat', target.pat);
+        // Only persist the token if the user previously opted into saving
+        // credentials; never write it when they declined the save prompt.
+        if (window.localStorage.getItem('pat') && window.localStorage.getItem('username') && window.localStorage.getItem('repo')) {
+          window.localStorage.setItem('pat', target.pat);
+          window.localStorage.setItem('email', target.email);
+        }
         target.$emit('finished', {pat: target.pat, username: target.username, repoName: target.repoName, email: target.email, discordWebhook: target.discordWebhook});
       });
     }

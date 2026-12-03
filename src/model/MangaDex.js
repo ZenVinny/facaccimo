@@ -13,7 +13,7 @@ export default class MangaDex {
       throw new Error('Search failed (' + response.status + ')');
     }
     const body = await response.json();
-    return (body.data || []).map(item => MangaDex.toSummary(item));
+    return (Array.isArray(body && body.data) ? body.data : []).map(item => MangaDex.toSummary(item));
   }
 
   static async getChapters(mangaId) {
@@ -31,9 +31,9 @@ export default class MangaDex {
         throw new Error('Failed to fetch chapters (' + response.status + ')');
       }
       const body = await response.json();
-      const data = Array.isArray(body.data) ? body.data : [];
+      const data = Array.isArray(body && body.data) ? body.data : [];
       all.push(...data);
-      if (typeof body.total === 'number') {
+      if (body && typeof body.total === 'number') {
         total = body.total;
       }
       const nextOffset = offset + data.length;

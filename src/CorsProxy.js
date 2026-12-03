@@ -1,9 +1,13 @@
+import allowedHosts from '../allowed-hosts.json';
+
 export default class CorsProxy {
 
     static URL = 'http://localhost:3000';
     // A stalled proxy used to hang the caller (and the global loading overlay)
     // forever; every request now gives up after this long.
     static TIMEOUT_MS = 30000;
+
+    static ALLOWED_PROXY_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
     static get(url, headers, options) {
         // Validate and normalize the upstream URL without mutating arbitrary substrings.
@@ -21,8 +25,16 @@ export default class CorsProxy {
         if (!normalized || !/^[^/]+/.test(normalized)) {
             return Promise.reject(new Error('Invalid URL host'));
         }
-        const host = normalized.split('/')[0].split(':')[0].toLowerCase();
-        const allowed = ['github.com','api.github.com','raw.githubusercontent.com','mangadex.org','api.mangadex.org','uploads.mangadex.org','cubari.moe','reddit.com','www.reddit.com','old.reddit.com','i.redd.it','preview.redd.it','v.redd.it','imgur.com','i.imgur.com','api.imgur.com','drive.google.com','drive.usercontent.google.com','docs.google.com','lh3.googleusercontent.com','discord.com'];
+        const authority = normalized.split('/')[0];
+        const hostPart = authority.slice(authority.lastIndexOf('@') + 1);
+        let host;
+        if (hostPart.startsWith('[')) {
+            const endBracket = hostPart.indexOf(']');
+            host = (endBracket !== -1 ? hostPart.slice(1, endBracket) : hostPart.slice(1)).toLowerCase();
+        } else {
+            host = hostPart.split(':')[0].toLowerCase();
+        }
+        const allowed = allowedHosts;
         if (!allowed.some(h => host === h || host.endsWith('.' + h))) {
             return Promise.reject(new Error('Host not allowed'));
         }
@@ -58,12 +70,33 @@ export default class CorsProxy {
     }
 
     static getProxyUrl() {
+        // Allow the proxy URL to be overridden at runtime so the app can be
+        // pointed at a (self-hosted or external) CORS proxy in production.
+        // Stored under 'corsProxyUrl' in localStorage; falls back to the default.
+        // Only origins in ALLOWED_PROXY_ORIGINS are accepted to prevent
+        // localStorage-based redirection of proxy traffic.
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+                const stored = window.localStorage.getItem('corsProxyUrl');
+                if (stored && /^https?:\/\//.test(stored.trim())) {
+                    const normalized = stored.trim().replace(/\/+$/, '');
+                    try {
+                        const parsed = new URL(normalized);
+                        if (CorsProxy.ALLOWED_PROXY_ORIGINS.includes(parsed.origin)) {
+                            return normalized;
+                        }
+                    } catch (e) { /* ignore invalid URL */ }
+                }
+            }
+        } catch (e) { /* ignore */ }
         return CorsProxy.URL;
     }
 
     static isAvailable() {
         // Keep the startup check short so a missing proxy does not delay the UI.
-        return this.get('https://github.com/', undefined, { timeoutMs: 2000 })
+        // Probe a lightweight, always-allowlisted host instead of the heavy
+        // github.com landing page to avoid false negatives on slow networks.
+        return this.get('https://raw.githubusercontent.com/', undefined, { timeoutMs: 5000 })
             .then(() => true)
             .catch(() => false);
     }
