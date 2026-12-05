@@ -26,7 +26,7 @@
                    @delete="deleteSeries" @show="showUrl"/>
     <ChapterManager v-if="page === CHAPTER_MANAGER_PAGE" ref="manager" :name="fileName" :series="selectedSeries"
                     @discard="discardSeries" @save="saveSeries" @chapter="goToChapter"
-                    @loading="displayLoader" @loaded="finishLoader"/>
+                    @loading="displayLoader" @loaded="finishLoader" @dirty="markSeriesDirty"/>
     <ChapterEditor v-if="page === CHAPTER_EDITOR_PAGE" :chapterKey="chapterKey" :chapter="chapter"
                    @discard="discardChapter" @save="saveChapter" @loading="displayLoader"
                    @loaded="finishLoader"/>
@@ -461,6 +461,11 @@ export default {
       if (!this.dirty) return false;
       if (!this.originalSeries) return true;
       return this.seriesFingerprint(this.selectedSeries) !== this.seriesFingerprint(this.originalSeries);
+    },
+    // ChapterManager emits "dirty" when e.g. an imported title actually
+    // changed a chapter, so the series becomes dirty.
+    markSeriesDirty() {
+      this.dirty = true;
     },
     async discardSeries() {
       if (this.isSeriesDirty()) {

@@ -1,5 +1,6 @@
 # Changelog
 
+12.05.2026 — Added Import titles bulk renaming for existing chapters (src/pages/ChapterManager.vue, src/App.vue, tests/unit/pages/ChapterManager.spec.js)
 12.03.2026 — Stopped HTML-escaping Discord webhook diff values so apostrophes/entities render correctly (src/App.vue)
 12.03.2026 — Removed unconditional discard confirmation from ChapterManager (src/pages/ChapterManager.vue)
 12.03.2026 — Made ChapterEditor discard dirty check cover all edited fields (src/pages/ChapterEditor.vue)

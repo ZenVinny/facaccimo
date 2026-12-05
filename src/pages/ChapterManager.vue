@@ -53,6 +53,23 @@
       </div>
     </div>
 
+    <!-- Import titles modal -->
+    <div v-if="isImportingTitles" class="modal-overlay" role="dialog" aria-modal="true" @click.self="closeTitleImport">
+      <div class="modal-card">
+        <header class="modal-card-head">
+          <p class="modal-card-title">Import titles</p>
+        </header>
+        <section class="modal-card-body">
+          <p class="mb-muted">One chapter per line: "Chapter 27: Mash Burnedead and High-Tier Speed Magic". A leading bullet (- or *) is optional; "chapter" may be any case. Blank lines are ignored; lines that do not match are skipped.</p>
+          <textarea class="textarea" v-model="titleImportContent" placeholder="Chapter 27: Mash Burnedead and High-Tier Speed Magic"></textarea>
+        </section>
+        <footer class="modal-card-foot">
+          <button class="btn-cancel" @click="closeTitleImport">Cancel</button>
+          <button class="btn-primary" @click="applyChapterTitles">Apply</button>
+        </footer>
+      </div>
+    </div>
+
     <div>
       <div class="column">
         <div class="card">
@@ -130,6 +147,7 @@
                 <button class="btn-danger" :disabled="checkedRows.length === 0" @click="deleteSelected()">Delete selected<span v-if="checkedRows.length"> ({{ checkedRows.length }})</span></button>
                 <button class="btn-primary" @click="addNewChapter()">Add new chapter</button>
                 <button class="btn-primary" @click="batchCreateChapters()">Batch create</button>
+                <button class="btn-primary" @click="openTitleImport()">Import titles</button>
               </div>
             <div class="table-wrap">
               <table class="chapter-table">
@@ -190,6 +208,8 @@ import CorsProxy from "@/CorsProxy";
 
 // Guard against a typo in the batch range locking up the tab.
 const MAX_BATCH = 500;
+// One "Chapter 27: Some title" line; an optional bullet and any case are allowed.
+const TITLE_LINE_REGEX = /^\s*(?:[-*]\s*)?chapter\s+([^\s:]+)\s*:\s*(.+?)\s*$/i;
 // Sentinel group set used for freshly created chapters that have no pages yet.
 const EMPTY_GROUPS = { "": [""] };
 
@@ -208,7 +228,9 @@ export default {
       mdQuery: '',
       mdResults: [],
       mdCoverUrls: {},
-      mdMode: 'cover'
+      mdMode: 'cover',
+      isImportingTitles: false,
+      titleImportContent: ''
     }
   },
   computed: {
@@ -525,6 +547,66 @@ export default {
         }
       }
       this.$message.success(added + ' chapter(s) created!');
+    },
+    // "Import titles" modal helpers: open/close the modal and parse the
+    // pasted lines ("Chapter 27: Some title", optional bullet, any case).
+    openTitleImport() {
+      this.titleImportContent = '';
+      this.isImportingTitles = true;
+    },
+    closeTitleImport() {
+      this.isImportingTitles = false;
+    },
+    parseChapterTitles(text) {
+      const titles = Object.create(null);
+      let ignored = 0;
+      const lines = String(text == null ? '' : text).split(/\r?\n/);
+      for (const line of lines) {
+        if (line.trim() === '') continue;
+        const match = TITLE_LINE_REGEX.exec(line);
+        if (!match) {
+          ignored++;
+          continue;
+        }
+        const title = match[2].trim();
+        if (title === '') {
+          ignored++;
+          continue;
+        }
+        titles[match[1]] = title;
+      }
+      return { titles, ignored };
+    },
+    applyChapterTitles() {
+      const chapters = (this.series && this.series.chapters) ? this.series.chapters : {};
+      const parsed = this.parseChapterTitles(this.titleImportContent);
+      const titles = parsed.titles;
+      let updated = 0;
+      const missing = [];
+      for (const key of Object.keys(titles)) {
+        if (!Object.prototype.hasOwnProperty.call(chapters, key)) {
+          missing.push(key);
+          continue;
+        }
+        const chapter = chapters[key];
+        if (chapter && chapter.title !== titles[key]) {
+          chapter.title = titles[key];
+          updated++;
+        }
+      }
+      this.isImportingTitles = false;
+      let summary = updated + ' updated, ' + parsed.ignored + ' ignored, ' + missing.length + ' missing';
+      if (missing.length > 0) {
+        summary += ' (' + missing.join(', ') + ')';
+      }
+      if (updated > 0) {
+        this.$message.success('Import titles: ' + summary);
+      } else {
+        this.$message.warning('Import titles: ' + summary);
+      }
+      if (updated > 0) {
+        this.$emit('dirty');
+      }
     },
     discard() {
       this.$emit('discard');
