@@ -1,127 +1,227 @@
 # facaccimo
 
-A static web app for managing [cubari.moe](https://cubari.moe) sources, straight from a GitHub repository.
+A browser-based editor for [cubari.moe](https://cubari.moe) source repositories stored as JSON files on GitHub.
 
-The browser clones your source repo, edits the chapter JSON files, and commits the result back to GitHub — no server-side component, no database.
+facaccimo clones the selected repository directly in your browser, lets you edit its series and chapters, and commits the changes back to GitHub. There is no application server and no database: the built app is static files, while a small local CORS proxy forwards the requests that browsers cannot make directly to GitHub and external services.
 
-## What it does
+## Features
 
-**Series list** — search by title or file name, see chapter and volume counts, and open, edit or delete a series.
+- **Guided GitHub setup** — enter your username and Personal Access Token, choose an existing repository or create one, and optionally save the login details for later visits.
+- **Series manager** — search series by title or file name, see chapter and volume counts, create and delete series, and copy the generated cubari.moe URL for any series.
+- **Series editor** — edit the title, artist, author, description, and cover URL.
+  - Import metadata from [MangaBaka](https://mangabaka.org).
+  - Fetch a cover or chapter list from MangaDex. Existing chapters are not overwritten by a MangaDex chapter import.
+- **Chapter table** — sort chapters, select multiple rows, edit volumes in bulk, delete selected chapters, create one chapter, or batch-create a numeric range.
+- **Import titles** — paste a numbered title list and update existing chapters in bulk:
 
-**Series editor** — title, artist, author, description and cover URL, with:
-- metadata import from [MangaBaka](https://mangabaka.org)
-- cover and chapter import from MangaDex
+  ```text
+  Chapter 27: Mash Burnedead and High-Tier Speed Magic
+  - Chapter 28: Mash Burnedead and the Broken Mask
+  ```
 
-**Chapter table** — multi-select, batch creation by number range, group volume editing, per-row edit and delete, and batch deletion of the selected rows.
+  The `chapter` prefix is case-insensitive and the leading bullet is optional. Only chapters that already exist are renamed; missing numbers and malformed lines are reported instead of aborting the import. If a number appears more than once, the last title wins.
 
-**Chapter editor** — pages, group name, proxy mode and last-updated date, with page-list imports from:
-- Google Drive
-- Reddit posts and galleries
-- Imgur albums
-
-**Cubari link** — generates the `https://cubari.moe/proxy/gist/<slug>/` URL as a clickable, single-line link field, with a **Copy** action.
+- **Chapter editor** — edit the title, volume, last-updated date, group name, pages, and proxy mode. Import page lists from Google Drive, Reddit posts/galleries, or Imgur albums. Supported chapter URLs can be converted automatically into cubari `/proxy/api/...` URLs in proxy mode.
+- **Safe saving and discarding** — changes stay local until you save. Discard confirmation is shown only for unsaved changes, rejected pushes caused by newer remote changes can be force-pushed after confirmation, and malformed series files are reported rather than silently replaced.
+- **Optional Discord notifications** — optionally provide a Discord webhook URL during setup to receive summary and diff notifications when a series is saved or deleted.
+- **Repository discovery** — facaccimo can offer to add the `cubari-source` topic to the connected repository.
 
 ## Requirements
 
-- Node.js with npm
-- A GitHub **Personal Access Token** with `repo` and `user:email` scopes — create one [here](https://github.com/settings/tokens/new?scopes=repo,user:email&description=facaccimo)
-- A CORS proxy reachable from the page (see below)
+- [Node.js](https://nodejs.org/) 18 or newer, with npm
+- Python 3 if you use the bundled `./start.sh` launcher
+- A GitHub account
+- A GitHub Personal Access Token with the `repo` and `user:email` scopes — create one [here](https://github.com/settings/tokens/new?scopes=repo,user:email&description=facaccimo)
+- The bundled CORS proxy running on port `3000`, reachable from the browser
 
-## Running it
+## Quick start
+
+Install dependencies:
 
 ```bash
 npm install
-./start.sh          # CORS proxy + preview of the production build on :8080
-./start.sh dev      # dev server with hot reload
-./start.sh build    # build only, then exit → dist/
-./start.sh build --fast   # build without minification (faster, larger output)
 ```
 
-`start.sh` starts the CORS proxy on port **3000** and serves the app on port **8080**, and stops both on Ctrl+C. It also exports `NODE_OPTIONS=--openssl-legacy-provider`, a compatibility flag for older OpenSSL builds — harmless if your Node does not need it.
-
-On Windows you can use the npm scripts instead:
+Then start the CORS proxy and the production preview together:
 
 ```bash
-npm run serve   # dev server
-npm run build   # production build
-npm run lint    # eslint
-npm run proxy   # CORS proxy only
+./start.sh
 ```
 
-> The npm scripts set the OpenSSL flag with `SET`, which is cmd.exe syntax. On Linux, macOS or Termux use `./start.sh` (or export `NODE_OPTIONS=--openssl-legacy-provider` yourself first).
+Open <http://localhost:8080>.
 
-## The CORS proxy
-
-GitHub's git transport (`info/refs`, upload-pack and receive-pack on `github.com`) and the manga cover hosts do not send CORS headers, so the app routes those requests through a small local proxy. (The GitHub REST API does send `access-control-allow-origin`, so it is only wrapped for convenience.)
-
-Start it with:
+Other launcher modes:
 
 ```bash
-npm run proxy       # dev-cors-proxy.js, listens on http://localhost:3000
+./start.sh dev          # hot-reload development server with the CORS proxy
+./start.sh build        # create dist/ and exit
+APP_PORT=8090 ./start.sh # preview on a different port
 ```
 
-The address is configured in `src/CorsProxy.js` (`URL` and `DEV_URL`, both `http://localhost:3000`). The app checks the proxy on load and warns if it is unreachable.
+> `./start.sh` builds the production bundle automatically the first time if `dist/index.html` does not exist. Run `./start.sh build` again after source changes to refresh an existing preview build.
+
+On Windows, or if you prefer npm scripts, start the proxy and app in separate terminals:
+
+```bash
+npm run proxy
+npm run serve
+```
+
+Then open <http://localhost:8080>. On systems where Node 17 or newer reports an OpenSSL/webpack compatibility error, set `NODE_OPTIONS=--openssl-legacy-provider` before running the npm scripts; `./start.sh` handles this automatically.
+
+### First-run setup
+
+1. Complete the onboarding wizard with your GitHub username and Personal Access Token.
+2. Optionally enter a Discord webhook URL. Leave it blank to disable notifications.
+3. Select an existing source repository, or create a new one from the wizard.
+4. Choose whether to save your username, token, email, repository, and webhook URL in browser `localStorage` for future visits.
+5. Choose a series to edit, or create a new series JSON file.
+6. Press **Save** in the series editor to commit and push your changes to GitHub.
+
+## CORS proxy
+
+GitHub's git endpoints and several manga/image services do not provide the CORS headers a browser requires. facaccimo therefore sends those requests through a small proxy.
+
+The bundled launcher starts it automatically:
+
+```bash
+./start.sh
+```
+
+You can also start it by itself:
+
+```bash
+npm run proxy
+```
+
+By default, the app expects the proxy at `http://localhost:3000`. The upstream allowlist is shared between the browser client and local proxy in [`allowed-hosts.json`](allowed-hosts.json).
+
+The local proxy can be configured with environment variables:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `3000` | Local proxy port |
+| `ALLOWED_HOSTS` | Value from `allowed-hosts.json` | Comma-separated upstream host allowlist |
+| `UPSTREAM_TIMEOUT_MS` | `30000` | Upstream request timeout in milliseconds |
+| `MAX_BODY_BYTES` | `10485760` | Maximum proxied request-body size in bytes |
+
+The bundled proxy is intended for local/self-hosted use. When deploying the static app elsewhere, remember that `dist/` does not include a proxy: one still has to be reachable from the browser that opens facaccimo. The out-of-the-box configuration expects it at `http://localhost:3000`; using a proxy at another origin requires code/configuration changes, including the browser `Content-Security-Policy` in [`public/index.html`](public/index.html).
+
+## Repository and data format
+
+facaccimo treats each JSON file in the repository root as one series. A typical file looks like this:
+
+```json
+{
+  "title": "Example Series",
+  "description": "Series description",
+  "artist": "Artist name",
+  "author": "Author name",
+  "cover": "https://example.com/cover.jpg",
+  "chapters": {
+    "27": {
+      "title": "Chapter title",
+      "volume": "3",
+      "last_updated": "1700000000",
+      "groups": {
+        "Scan Group": [
+          "https://example.com/page-001.jpg",
+          "https://example.com/page-002.jpg"
+        ]
+      }
+    }
+  }
+}
+```
+
+Notes:
+
+- Chapter keys are strings and are preserved as entered, so keys such as `27.5` are supported.
+- `last_updated` is stored as Unix epoch seconds in a string.
+- In `groups`, a direct page list is an array of image URLs. For proxied chapters, the group value is a proxy URL string and the chapter editor handles converting supported source URLs into that format.
+- Series files should use the `.json` extension. facaccimo also detects extensionless files that parse as series and can offer to rename them.
 
 ## Building and deploying
 
 ```bash
-npm run build       # or ./start.sh build
+npm run build
+# or
+./start.sh build
 ```
 
-Output goes to `dist/` (`index.html`, `js/`, `css/`, `favicon.ico`). Because `vue.config.js` sets `publicPath: './'`, the folder can be dropped into any subdirectory of a static host.
+The production output is written to `dist/`. Because Vue CLI is configured with `publicPath: './'`, the directory can be served from a static host or a subdirectory with relative asset paths.
 
-Deploying means copying `dist/` **and** having the CORS proxy running, because there is no backend:
+Serving `dist/` alone is not enough to use the editor unless the configured CORS proxy is also reachable from the user's browser. Serve the app over HTTP(S), not directly from the filesystem.
 
-- the static host only serves files — the proxy is **not** part of the deployment;
-- `src/CorsProxy.js` points at `http://localhost:3000`, so the proxy runs on the machine whose browser opens the app — start it with `npm run proxy`, or let `./start.sh` do it;
-- if you move the proxy elsewhere, change `URL` in `src/CorsProxy.js` and add CORS headers there.
+## Development
 
-## Project layout
+| Command | Description |
+| --- | --- |
+| `./start.sh` | Build if needed, then serve the production bundle with the CORS proxy |
+| `./start.sh dev` | Run the Vue CLI development server with the CORS proxy |
+| `./start.sh build` | Build `dist/` only |
+| `npm run serve` | Start the Vue CLI development server without automatically starting the proxy |
+| `npm run proxy` | Start only `dev-cors-proxy.js` |
+| `npm run build` | Create a production build |
+| `npm run lint` | Run ESLint |
+| `npm test` | Run the Jest unit test suite |
+| `npm run test:watch` | Run Jest in watch mode |
 
+Unit tests live under [`tests/unit/`](tests/unit/) and cover the models, integrations, pages, and UI helpers.
+
+## Project structure
+
+```text
+public/index.html          HTML shell and content security policy
+src/
+  App.vue                  Page routing, repository loading, save/delete flows
+  main.js                  Vue bootstrap and global UI helpers
+  ui.js                    Prompt, confirmation, link, and toast helpers
+  theme.css                Theme, layout, and shared component styles
+  CorsProxy.js             Browser-side CORS proxy client and host validation
+  GitHubUtils.js           In-browser clone, commit, push, topics, and URLs
+  DiscordWebhook.js        Discord summary/diff embed builders and sender
+  GDrive.js                Google Drive page-list imports
+  Reddit.js                Reddit post/gallery imports
+  Imgur.js                 Imgur album imports
+  model/
+    Series.js              Series JSON model
+    Chapter.js             Chapter JSON model
+    Groups.js              Page-group and proxy-group helpers
+    Proxy.js               Supported external chapter-page proxy conversions
+    MangaBaka.js           MangaBaka search and metadata helpers
+    MangaDex.js            MangaDex cover and chapter-list helpers
+  pages/
+    HomePage.vue           First-run wizard and saved-login loading
+    SeriesManager.vue      Series search/list
+    ChapterManager.vue     Series editor and chapter table
+    ChapterEditor.vue      Single-chapter editor
+  components/
+    RepoList.vue           Repository picker used by the wizard
+dev-cors-proxy.js          Local CORS proxy server
+allowed-hosts.json         Shared proxy upstream allowlist
+start.sh                   Launcher for the proxy and app
+vue.config.js              Vue CLI and webpack configuration
+tests/unit/                Jest unit tests
+CHANGELOGS.md            One-line-per-change project history
 ```
-public/index.html      HTML shell
-src/main.js            app bootstrap, global dialog helpers
-src/App.vue            page router + GitHub clone/save plumbing
-src/ui.js              themed naive-ui dialogs (prompt, two-field prompt, confirm, link)
-                       and toasts — no native alert/confirm/prompt
-src/theme.css          dark theme, layout and component styling
-src/pages/
-  HomePage.vue         onboarding wizard (token, repo, save credentials)
-  SeriesManager.vue    series list
-  ChapterManager.vue   series editor + chapter table
-  ChapterEditor.vue    single chapter editor
-src/components/
-  RepoList.vue         repo picker used by the wizard
-src/model/
-  Series.js            series JSON model
-  Chapter.js           chapter JSON model
-  Groups.js            group/proxy URL helpers
-  MangaBaka.js         metadata search API
-  MangaDex.js          covers and chapter lists API
-  Proxy.js             page proxy URL helpers
-src/GitHubUtils.js     clone, commit, topics, repo creation (isomorphic-git + github-api)
-src/CorsProxy.js       proxy URL configuration
-src/GDrive.js          Google Drive URL parsing
-src/Reddit.js          Reddit galleries/posts parsing
-src/Imgur.js           Imgur album parsing
-dev-cors-proxy.js      local CORS proxy (port 3000)
-start.sh               proxy + app launcher
-vue.config.js          build config, Node polyfill fallbacks, Buffer ProvidePlugin
-```
+
+## Security and limitations
+
+- **Token storage is opt-in.** If you choose to save credentials during setup, the token and related settings are stored in plain text in `localStorage`. Use a narrowly scoped token on a trusted device and revoke it when it is no longer needed.
+- **The repository is processed in the browser.** The clone and parsed series are held in memory for the session, so very large repositories can use significant RAM.
+- **A CORS proxy is required.** This is a consequence of the deliberately client-side design rather than an optional deployment component.
+- **Edits are not published until Save.** Chapter and series changes remain local until the save flow commits and pushes them to GitHub.
 
 ## Changelog
 
-Changes are recorded in [`CHANGELOGS.md`](CHANGELOGS.md). Each entry is a single line with a timestamp in `MM.DD.YYYY` format followed by a short description of the change and the affected files. Entries are ordered newest first (most recent at the top).
+Changes are recorded in [`CHANGELOGS.md`](CHANGELOGS.md), newest first. Contributors should also read [`AGENTS.md`](AGENTS.md) for project conventions and the mandatory changelog process.
 
-The timestamp must be generated, never guessed or reused. See `AGENTS.md` for the
-mandatory snippet.
+## Technology
 
-## Tech
-
-Vue 3 (Options API) · naive-ui · Vue CLI 5 / webpack 5 · isomorphic-git + lightning-fs (in-browser repo clone) · github-api · buffer polyfill.
-
-## Notes and limitations
-
-- The Personal Access Token is kept in `localStorage` in plain text. Use a scoped token and a machine you trust; revoke it when you are done.
-- The cloned repository and every parsed series are held in memory for the session, so very large libraries use a lot of RAM.
-- Everything runs client-side, which is why the CORS proxy is mandatory rather than optional.
+- Vue 3 with the Options API
+- naive-ui
+- Vue CLI 5 and webpack 5
+- isomorphic-git with LightningFS for in-browser repository cloning
+- github-api for GitHub REST operations
+- Jest and Vue Test Utils for unit tests

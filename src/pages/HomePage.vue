@@ -34,13 +34,6 @@
                 <input id="hp-pat" class="input" v-model="pat" required placeholder="Personal Access Token">
                 </div>
               </div>
-              <div class="field">
-                <label class="label" for="hp-webhook">Discord webhook URL (optional)</label>
-              <div class="control">
-                <input id="hp-webhook" class="input" v-model="discordWebhook" placeholder="https://discord.com/api/webhooks/...">
-                </div>
-                <p class="help">Paste a Discord channel webhook URL to get a notification on every save or delete. Leave blank to disable.</p>
-              </div>
             </div>
             <p v-if="step === 6">Do you have a repository already?</p>
             <div v-if="step === 7">
@@ -75,6 +68,7 @@
 <script>
 import RepoList from "@/components/RepoList";
 import GitHubUtils from "@/GitHubUtils";
+import { validateEmail } from "@/validators";
 
 export default {
   name: 'HomePage',
@@ -91,12 +85,23 @@ export default {
       pat: '',
       repoName: '',
       email: '',
-      discordWebhook: '',
       saved: false,
       busy: false,
     }
   },
   methods: {
+    hasSavedCredentials() {
+      return !!(window.localStorage.getItem('pat') && window.localStorage.getItem('username') && window.localStorage.getItem('repo'));
+    },
+    saveCredentials() {
+      window.localStorage.setItem('pat', this.pat);
+      window.localStorage.setItem('username', this.username);
+      window.localStorage.setItem('repo', this.repoName);
+      window.localStorage.setItem('email', this.email);
+    },
+    finishedPayload() {
+      return {pat: this.pat, username: this.username, repoName: this.repoName, email: this.email};
+    },
     nextStep(value) {
       if (this.step === 0) {
         this.step = 1;
@@ -128,20 +133,15 @@ export default {
           this.$message.error('Username and Personal Access Token are required.');
           return;
         }
-        if (this.discordWebhook && !/^https:\/\/discord\.com\/api\/webhooks\//.test(this.discordWebhook)) {
-          this.$message.error('Invalid Discord webhook URL.');
-          return;
-        }
         if (this.busy) return;
         this.busy = true;
-        let target = this;
         this.$emit('loading', 'Checking token');
         GitHubUtils.getEmail(this.username, this.pat).then(email => {
-          target.email = email;
+          this.email = email;
           this.$emit('loaded');
-          target.busy = false;
-          target.step = 6;
-          target.actionType = this.ACTION_YES_NO;
+          this.busy = false;
+          this.step = 6;
+          this.actionType = this.ACTION_YES_NO;
         }).catch(() => {
           return GitHubUtils.getRepoList(this.username, this.pat)
               .then(async () => {
@@ -151,18 +151,16 @@ export default {
                   text: 'Provide the email address associated with commits (usually the same as your GitHub one).',
                   placeholder: 'user@example.org',
                   positiveText: 'Continue',
-                  validate: value => /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(String(value).toLowerCase())
-                    ? null
-                    : 'Invalid email address'
+                  validate: validateEmail
                 });
                 if (email) {
-                  target.email = email;
-                  target.busy = false;
-                  target.step = 6;
-                  target.actionType = this.ACTION_YES_NO;
+                  this.email = email;
+                  this.busy = false;
+                  this.step = 6;
+                  this.actionType = this.ACTION_YES_NO;
                 } else {
                   this.$emit('loaded');
-                  target.busy = false;
+                  this.busy = false;
                 }
               })
               .catch(error => {
@@ -198,10 +196,9 @@ export default {
           if (this.busy) return;
           this.busy = true;
           this.repoName = repoName;
-          let target = this;
           this.$emit('loading', 'Creating repo');
           GitHubUtils.createRepo(this.username, this.pat, this.repoName).then(value1 => {
-            target.repoName = value1.data.full_name;
+            this.repoName = value1.data.full_name;
             this.$emit('loaded');
             this.busy = false;
             this.step = 9;
@@ -217,11 +214,7 @@ export default {
         }
       } else if (this.step === 9) {
         if (value) {
-          window.localStorage.setItem('pat', this.pat);
-          window.localStorage.setItem('username', this.username);
-          window.localStorage.setItem('repo', this.repoName);
-          window.localStorage.setItem('email', this.email);
-          window.localStorage.setItem('discordWebhook', this.discordWebhook);
+          this.saveCredentials();
         }
         this.goToManager();
       }
@@ -233,12 +226,11 @@ export default {
     goToManager() {
       if (this.busy) return;
       this.busy = true;
-      let target = this;
       GitHubUtils.createGH(this.username, this.pat).getUser().getProfile().then(() => {
-        target.busy = false;
-        target.$emit('finished', {pat: target.pat, username: target.username, repoName: target.repoName, email: target.email, discordWebhook: target.discordWebhook});
+        this.busy = false;
+        this.$emit('finished', this.finishedPayload());
       }).catch(async err => {
-        target.busy = false;
+        this.busy = false;
         console.error(err);
         const status = err && (err.status || (err.response && err.response.status));
         if (status !== 401 && status !== 403) {
@@ -250,31 +242,28 @@ export default {
           text: 'The token you provided is not valid or has expired. Provide the email address to associate with commits (usually the same as your GitHub one).',
           placeholder: 'user@example.org',
           positiveText: 'Continue',
-          validate: email => /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(String(email).toLowerCase())
-            ? null
-            : 'Invalid email address'
+          validate: validateEmail
         });
         if (!value) {
           return;
         }
-        target.email = value;
+        this.email = value;
         // Only persist the token if the user previously opted into saving
         // credentials; never write it when they declined the save prompt.
-        if (window.localStorage.getItem('pat') && window.localStorage.getItem('username') && window.localStorage.getItem('repo')) {
-          window.localStorage.setItem('pat', target.pat);
-          window.localStorage.setItem('email', target.email);
+        if (this.hasSavedCredentials()) {
+          window.localStorage.setItem('pat', this.pat);
+          window.localStorage.setItem('email', this.email);
         }
-        target.$emit('finished', {pat: target.pat, username: target.username, repoName: target.repoName, email: target.email, discordWebhook: target.discordWebhook});
+        this.$emit('finished', this.finishedPayload());
       });
     }
   },
   mounted() {
-    if (window.localStorage.getItem('pat') && window.localStorage.getItem('username') && window.localStorage.getItem('repo')) {
+    if (this.hasSavedCredentials()) {
       this.pat = window.localStorage.getItem('pat');
       this.username = window.localStorage.getItem('username');
       this.repoName = window.localStorage.getItem('repo');
       this.email = window.localStorage.getItem('email') ?? '';
-      this.discordWebhook = window.localStorage.getItem('discordWebhook') ?? '';
       this.saved = true;
     }
   }

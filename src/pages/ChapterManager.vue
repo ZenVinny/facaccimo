@@ -2,73 +2,55 @@
 <!-- eslint-disable vue/no-mutating-props -->
   <div>
     <!-- MangaBaka modal -->
-    <div v-if="isSearching" class="modal-overlay" role="dialog" aria-modal="true" @click.self="isSearching = false">
-      <div class="modal-card">
-        <header class="modal-card-head">
-          <p class="modal-card-title">MangaBaka · {{ mbQuery }}<span v-if="mbTotal" class="mb-total"> ({{ mbTotal }} total)</span></p>
-        </header>
-        <section class="modal-card-body">
-          <p v-if="mbLoading" class="mb-muted">Loading…</p>
-          <template v-else>
-            <p v-if="mbResults.length === 0" class="mb-muted">No matches found.</p>
-            <button v-for="result in mbResults" :key="result.id" class="mb-item"
-                    @click="pickMangaBaka(result)">
-              <span class="mb-title">{{ result.title }}</span>
-              <span class="mb-meta">{{ [result.type, result.year, result.status].filter(Boolean).join(' · ') }}</span>
-            </button>
-          </template>
-        </section>
-        <footer class="modal-card-foot">
-          <button class="btn-cancel" @click="isSearching = false">Cancel</button>
-        </footer>
-      </div>
-    </div>
+    <BaseModal v-if="isSearching" @close="isSearching = false">
+      <template #title>MangaBaka · {{ mbQuery }}<span v-if="mbTotal" class="mb-total"> ({{ mbTotal }} total)</span></template>
+      <p v-if="mbLoading" class="mb-muted">Loading…</p>
+      <template v-else>
+        <p v-if="mbResults.length === 0" class="mb-muted">No matches found.</p>
+        <button v-for="result in mbResults" :key="result.id" class="mb-item"
+                @click="pickMangaBaka(result)">
+          <span class="mb-title">{{ result.title }}</span>
+          <span class="mb-meta">{{ [result.type, result.year, result.status].filter(Boolean).join(' · ') }}</span>
+        </button>
+      </template>
+      <template #footer>
+        <button class="btn-cancel" @click="isSearching = false">Cancel</button>
+      </template>
+    </BaseModal>
 
     <!-- MangaDex modal -->
-    <div v-if="isCoverSearching" class="modal-overlay" role="dialog" aria-modal="true" @click.self="closeCoverSearch">
-      <div class="modal-card">
-        <header class="modal-card-head">
-          <p class="modal-card-title">MangaDex {{ mdMode === 'chapters' ? 'chapters' : 'covers' }} · {{ mdQuery }}</p>
-        </header>
-        <section class="modal-card-body">
-          <p v-if="mdLoading" class="mb-muted">Loading…</p>
-          <template v-else>
-            <p v-if="mdResults.length === 0" class="mb-muted">No matches found.</p>
-            <button v-for="result in mdResults" :key="result.id" class="mb-item"
-                    @click="pickMangaDexCover(result)" :disabled="mdMode === 'cover' && !result.coverUrl">
-              <span v-if="mdMode === 'cover' && result.coverUrl && mdCoverUrls[result.id]" class="md-thumb-wrap">
-                <img :src="mdCoverUrls[result.id]" alt="" class="md-thumb">
-              </span>
-              <span v-else-if="mdMode === 'cover' && result.coverUrl" class="md-thumb md-thumb-placeholder">…</span>
-              <span class="mb-text">
-                <span class="mb-title">{{ result.title }}</span>
-                <span class="mb-meta">{{ [result.year, result.status].filter(Boolean).join(' · ') }}</span>
-              </span>
-            </button>
-          </template>
-        </section>
-        <footer class="modal-card-foot">
-          <button class="btn-cancel" @click="closeCoverSearch">Cancel</button>
-        </footer>
-      </div>
-    </div>
+    <BaseModal v-if="isCoverSearching" @close="closeCoverSearch">
+      <template #title>MangaDex {{ mdMode === 'chapters' ? 'chapters' : 'covers' }} · {{ mdQuery }}</template>
+      <p v-if="mdLoading" class="mb-muted">Loading…</p>
+      <template v-else>
+        <p v-if="mdResults.length === 0" class="mb-muted">No matches found.</p>
+        <button v-for="result in mdResults" :key="result.id" class="mb-item"
+                @click="pickMangaDexCover(result)" :disabled="mdMode === 'cover' && !result.coverUrl">
+          <span v-if="mdMode === 'cover' && result.coverUrl && mdCoverUrls[result.id]" class="md-thumb-wrap">
+            <img :src="mdCoverUrls[result.id]" alt="" class="md-thumb">
+          </span>
+          <span v-else-if="mdMode === 'cover' && result.coverUrl" class="md-thumb md-thumb-placeholder">…</span>
+          <span class="mb-text">
+            <span class="mb-title">{{ result.title }}</span>
+            <span class="mb-meta">{{ [result.year, result.status].filter(Boolean).join(' · ') }}</span>
+          </span>
+        </button>
+      </template>
+      <template #footer>
+        <button class="btn-cancel" @click="closeCoverSearch">Cancel</button>
+      </template>
+    </BaseModal>
 
     <!-- Import titles modal -->
-    <div v-if="isImportingTitles" class="modal-overlay" role="dialog" aria-modal="true" @click.self="closeTitleImport">
-      <div class="modal-card">
-        <header class="modal-card-head">
-          <p class="modal-card-title">Import titles</p>
-        </header>
-        <section class="modal-card-body">
-          <p class="mb-muted">One chapter per line: "Chapter 27: Mash Burnedead and High-Tier Speed Magic". A leading bullet (- or *) is optional; "chapter" may be any case. Blank lines are ignored; lines that do not match are skipped.</p>
-          <textarea class="textarea" v-model="titleImportContent" placeholder="Chapter 27: Mash Burnedead and High-Tier Speed Magic"></textarea>
-        </section>
-        <footer class="modal-card-foot">
-          <button class="btn-cancel" @click="closeTitleImport">Cancel</button>
-          <button class="btn-primary" @click="applyChapterTitles">Apply</button>
-        </footer>
-      </div>
-    </div>
+    <BaseModal v-if="isImportingTitles" @close="closeTitleImport">
+      <template #title>Import titles</template>
+      <p class="mb-muted">One chapter per line: "Chapter 27: Mash Burnedead and High-Tier Speed Magic". A leading bullet (- or *) is optional; "chapter" may be any case. Blank lines are ignored; lines that do not match are skipped.</p>
+      <textarea class="textarea" v-model="titleImportContent" placeholder="Chapter 27: Mash Burnedead and High-Tier Speed Magic"></textarea>
+      <template #footer>
+        <button class="btn-cancel" @click="closeTitleImport">Cancel</button>
+        <button class="btn-primary" @click="applyChapterTitles">Apply</button>
+      </template>
+    </BaseModal>
 
     <div>
       <div class="column">
@@ -81,8 +63,8 @@
               <button class="btn-primary" @click="openMangaBaka">
                 Fetch metadata
               </button>
-              <button class="btn-danger" @click="discard">Discard</button>
-              <button class="btn-success" @click="save">Save</button>
+              <button class="btn-danger" @click="$emit('discard')">Discard</button>
+              <button class="btn-success" @click="$emit('save', name, series)">Save</button>
             </div>
           </header>
           <div class="card-content">
@@ -176,9 +158,9 @@
                            :aria-label="'Select chapter ' + chapter">
                   </td>
                   <td>{{ chapter }}</td>
-                  <td>{{ series.chapters[chapter] ? (series.chapters[chapter].title || '') : '' }}</td>
-                  <td>{{ series.chapters[chapter] ? (series.chapters[chapter].volume || '') : '' }}</td>
-                  <td>{{ series.chapters[chapter] ? '' + new Date(series.chapters[chapter].getLastUpdated()).toLocaleDateString() : '' }}</td>
+                  <td>{{ chapterAt(chapter)?.title || '' }}</td>
+                  <td>{{ chapterAt(chapter)?.volume || '' }}</td>
+                  <td>{{ chapterDate(chapter) }}</td>
                   <td>
                     <div class="buttons">
                       <button class="btn-primary" @click="editChapter(chapter)">Edit</button>
@@ -199,11 +181,15 @@
 </template>
 
 <script>
-/* eslint-disable */
+// This page edits the series it receives in place (the object is the live
+// model), so the prop-mutation rule stays off for the script as it is for the
+// template above — every other rule still applies.
+/* eslint-disable vue/no-mutating-props */
 import Chapter from "@/model/Chapter";
 import Groups from "@/model/Groups";
 import MangaBaka from "@/model/MangaBaka";
 import MangaDex from "@/model/MangaDex";
+import BaseModal from "@/components/BaseModal";
 import CorsProxy from "@/CorsProxy";
 
 // Guard against a typo in the batch range locking up the tab.
@@ -211,10 +197,16 @@ const MAX_BATCH = 500;
 // One "Chapter 27: Some title" line; an optional bullet and any case are allowed.
 const TITLE_LINE_REGEX = /^\s*(?:[-*]\s*)?chapter\s+([^\s:]+)\s*:\s*(.+?)\s*$/i;
 // Sentinel group set used for freshly created chapters that have no pages yet.
-const EMPTY_GROUPS = { "": [""] };
+// Frozen because the same instance is shared by every chapter created here.
+const EMPTY_GROUPS = Object.freeze({ "": Object.freeze([""]) });
 
 export default {
   name: 'ChapterManager',
+  components: { BaseModal },
+  props: {
+    series: Object,
+    name: String
+  },
   data: function () {
     return {
       checkedRows: [],
@@ -237,6 +229,16 @@ export default {
     sortedChapters() {
       const chapters = (this.series && this.series.chapters) ? this.series.chapters : {};
       return Object.keys(chapters).sort(this.compareChapterNames);
+    },
+    highestChapterNumber() {
+      let max = null;
+      for (const key of this.sortedChapters) {
+        const n = Number(key);
+        if (!Number.isNaN(n) && (max === null || n > max)) {
+          max = n;
+        }
+      }
+      return max;
     },
     allSelected() {
       return this.sortedChapters.length > 0 && this.checkedRows.length === this.sortedChapters.length;
@@ -310,8 +312,7 @@ export default {
     },
     openMangaDex(mode) {
       this.mdMode = mode || 'cover';
-      Object.values(this.mdCoverUrls).forEach(url => URL.revokeObjectURL(url));
-      this.mdCoverUrls = {};
+      this.revokeCoverUrls();
       const query = this.seriesQuery();
       if (!query) {
         this.$message.warning('Set a title first');
@@ -370,7 +371,6 @@ export default {
                 }
               }
               this.$emit('loaded');
-              this.isCoverSearching = false;
               this.$message.success(added + ' new chapter(s) added from MangaDex!');
             })
             .catch(error => {
@@ -472,21 +472,12 @@ export default {
       this.$emit('chapter', number, this.series.chapters[number] ?? new Chapter(number, lastVolume, null, Groups.getImagesGroup(lastGroup, '')));
     },
     async addNewChapter() {
-      let key = '';
-      let maxNum = null;
-      for (const k of Object.keys(this.series.chapters)) {
-        const n = Number(k);
-        if (!isNaN(n) && (maxNum === null || n > maxNum)) {
-          maxNum = n;
-        }
-      }
-      if (maxNum !== null) {
-        key = maxNum + 1;
-      }
+      const maxNum = this.highestChapterNumber;
+      const key = maxNum === null ? '' : String(maxNum + 1);
       const value = await this.$prompt({
         title: 'New chapter',
         text: 'Chapter number',
-        defaultValue: key + '',
+        defaultValue: key,
         positiveText: 'Create',
         validate: value => {
             const trimmed = String(value).trim();
@@ -507,8 +498,7 @@ export default {
       }
     },
     async batchCreateChapters() {
-      const numbers = this.sortedChapters.map(Number).filter(n => !isNaN(n));
-      const highest = numbers.length ? numbers.reduce((a, b) => Math.max(a, b), 0) : 0;
+      const highest = Math.max(0, this.highestChapterNumber ?? 0);
       const next = String(highest + 1);
 
       const values = await this.$promptPair({
@@ -608,12 +598,6 @@ export default {
         this.$emit('dirty');
       }
     },
-    discard() {
-      this.$emit('discard');
-    },
-    save() {
-      this.$emit('save', this.name, this.series);
-    },
     revokeCoverUrls() {
       Object.values(this.mdCoverUrls).forEach(url => URL.revokeObjectURL(url));
       this.mdCoverUrls = {};
@@ -624,6 +608,14 @@ export default {
     },
     seriesQuery() {
       return (this.series.title || this.name || '').replace(/\.json$/i, '').trim();
+    },
+    chapterAt(key) {
+      return (this.series && this.series.chapters) ? this.series.chapters[key] : null;
+    },
+    chapterDate(key) {
+      const chapter = this.chapterAt(key);
+      const date = chapter && chapter.getLastUpdated ? chapter.getLastUpdated() : null;
+      return date ? date.toLocaleDateString() : '';
     },
     compareChapterNames(a, b, isAsc = false) {
       if (a === b) return 0;
@@ -641,14 +633,7 @@ export default {
   },
   beforeUnmount() {
     this.revokeCoverUrls();
-  },
-  props: {
-    series: Object,
-    name: String
   }
 }
 </script>
 
-<style scoped>
-  /* ... (keeping existing styles) */
-</style>

@@ -17,6 +17,13 @@
         <span aria-hidden="true">/</span>
         <b>{{ repoName || 'not connected' }}</b>
       </div>
+      <button v-if="page !== HOME_PAGE" class="settings-btn" type="button" aria-label="Settings"
+              title="Settings" @click="showSettings = true">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"/>
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.9 2.9l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.9-2.9l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.9-2.9l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.9 2.9l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>
+        </svg>
+      </button>
       <h1 class="page-title">{{ pageTitle }}</h1>
       <p class="page-sub" v-if="pageSub">{{ pageSub }}</p>
     </header>
@@ -28,8 +35,13 @@
                     @discard="discardSeries" @save="saveSeries" @chapter="goToChapter"
                     @loading="displayLoader" @loaded="finishLoader" @dirty="markSeriesDirty"/>
     <ChapterEditor v-if="page === CHAPTER_EDITOR_PAGE" :chapterKey="chapterKey" :chapter="chapter"
+                   :seriesName="fileName" :seriesTitle="(selectedSeries && selectedSeries.title) || fileName"
+                   :postId="imgchestPosts[fileName] || ''"
+                   @imgchest-post="saveImgchestPost"
                    @discard="discardChapter" @save="saveChapter" @loading="displayLoader"
                    @loaded="finishLoader"/>
+    <SettingsModal v-if="showSettings" :pat="pat" :email="email" :discordWebhook="discordWebhook"
+                   @save="applySettings" @close="showSettings = false"/>
   </div>
 </template>
 
@@ -43,12 +55,19 @@ import Chapter from "@/model/Chapter";
 import ChapterEditor from "@/pages/ChapterEditor";
 import DiscordWebhook from "./DiscordWebhook";
 import CorsProxy from "@/CorsProxy";
+import SettingsModal from "@/components/SettingsModal";
+import ImgChest from "@/ImgChest";
+import { validateEmail } from "@/validators";
 
 const HOME_PAGE = 'home';
 const SERIES_MANAGER_PAGE = 'seriesManager';
 const CHAPTER_MANAGER_PAGE = 'chapterManager';
 const CHAPTER_EDITOR_PAGE = 'chapterEditor';
 const APP_NAME = 'facaccimo';
+// Sidecar file holding the Image Chest post id per series file.
+const IMGCHEST_SIDECAR = '_imgchest.json';
+// Keys that must never be copied out of repo-controlled JSON.
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export default {
   name: 'App',
@@ -56,7 +75,8 @@ export default {
     ChapterEditor,
     ChapterManager,
     HomePage,
-    SeriesManager
+    SeriesManager,
+    SettingsModal
   },
   computed: {
     pageTitle() {
@@ -106,6 +126,43 @@ export default {
         this.$message.error('Failed to create URL: ' + (err && err.message ? err.message : 'unknown error'));
       }
     },
+    // Settings modal saved: apply to the live session and persist in this
+    // browser (the explicit Save is the opt-in for localStorage).
+    applySettings(settings) {
+      this.pat = settings.pat;
+      this.email = settings.email;
+      this.discordWebhook = settings.discordWebhook;
+      try {
+        window.localStorage.setItem('pat', settings.pat);
+        window.localStorage.setItem('username', this.username);
+        window.localStorage.setItem('repo', this.repoName);
+        window.localStorage.setItem('email', settings.email);
+        window.localStorage.setItem('discordWebhook', settings.discordWebhook);
+        window.localStorage.setItem(ImgChest.TOKEN_STORAGE_KEY, settings.imgchestToken);
+        window.localStorage.setItem(ImgChest.PRIVACY_STORAGE_KEY, settings.imgchestPrivacy);
+      } catch (e) {
+        console.error(e);
+        this.$message.error('Could not store the settings in this browser');
+        return;
+      }
+      this.$message.success('Settings saved');
+    },
+    // Persist the Image Chest post id of a series in the _imgchest.json sidecar.
+    async saveImgchestPost(postId) {
+      const seriesName = this.fileName;
+      if (!seriesName || !postId) return;
+      const posts = Object.assign(Object.create(null), this.imgchestPosts);
+      posts[seriesName] = postId;
+      this.imgchestPosts = posts;
+      try {
+        await GitHubUtils.writeJsonFile(IMGCHEST_SIDECAR, { version: 1, posts: posts },
+            this.username, this.pat, this.fs, this.email);
+      } catch (err) {
+        console.error(err);
+        this.$message.warning('Image Chest post created, but its id could not be saved to ' +
+            IMGCHEST_SIDECAR + ': ' + (err && err.message ? err.message : 'unknown error'));
+      }
+    },
     async cloneRepo(data) {
       if (this.cloneInProgress) return;
       if (!data || !data.pat || !data.username || !data.repoName) {
@@ -117,16 +174,16 @@ export default {
       this.username = data.username;
       this.repoName = data.repoName;
       this.email = data.email || '';
-      this.discordWebhook = data.discordWebhook || '';
+      // The onboarding no longer asks for the webhook: keep whatever was set
+      // in Settings.
+      this.discordWebhook = data.discordWebhook || window.localStorage.getItem('discordWebhook') || '';
       if (this.email === '') {
         const email = await this.$prompt({
           title: 'Email for commits',
           text: 'Provide the email address that will be associated with your commits (usually the same as your GitHub one).',
           placeholder: 'user@example.org',
           positiveText: 'Continue',
-          validate: value => /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/.test(String(value).toLowerCase())
-            ? null
-            : 'Invalid email address'
+          validate: validateEmail
         });
         if (!email) {
           this.pat = '';
@@ -139,7 +196,11 @@ export default {
           return;
         }
         this.email = email;
-        window.localStorage.setItem('email', this.email);
+        // Only persist when the user already opted into saving credentials in
+        // onboarding; declining must not write anything.
+        if (window.localStorage.getItem('pat') && window.localStorage.getItem('username') && window.localStorage.getItem('repo')) {
+          window.localStorage.setItem('email', this.email);
+        }
       }
       this.loading = true;
       this.loadingStatus = 'Cloning repo';
@@ -153,11 +214,10 @@ export default {
         console.error(err);
         this.loading = false;
         this.loadingStatus = '';
-        this.cloneInProgress = false;
         this.$message.error('Failed to clone repo!\n' + (err && err.message ? err.message : 'unknown error'));
       }).finally(() => { this.cloneInProgress = false; });
     },
-    parseData(/*createIndex*/) {
+    parseData() {
       if (this.parsingData) return this.parsingPromise;
       this.parsingData = true;
       this.series = [];
@@ -183,7 +243,7 @@ export default {
         }
         let promises = [];
         files.forEach(file => {
-          if (file.endsWith('.json') && file !== 'index.json') {
+          if (file.endsWith('.json') && file !== 'index.json' && file !== IMGCHEST_SIDECAR) {
             promises.push(this.fs.promises.readFile('/' + file, {}).then(data => {
               this.loadingStatus = 'Parsing ' + file;
               try {
@@ -214,19 +274,25 @@ export default {
             }))
           }
         });
+        // The Image Chest sidecar is optional: a missing or malformed file
+        // simply means no series has an upload post yet.
+        promises.push(this.fs.promises.readFile('/' + IMGCHEST_SIDECAR, {}).then(data => {
+          const parsed = JSON.parse(new TextDecoder().decode(data));
+          this.imgchestPosts = parsed && parsed.posts && typeof parsed.posts === 'object' ? parsed.posts : {};
+        }).catch(() => { this.imgchestPosts = {}; }));
         return Promise.all(promises).then(async () => {
           this.loading = false;
           this.loadingStatus = '';
           if (parseErrors.length > 0) {
             this.$dialog.warning({
               title: 'Some files could not be parsed',
-              content: parseErrors.join('\\n'),
+              content: parseErrors.join('\n'),
               positiveText: 'OK',
             });
           }
           if (noExt.length > 0) {
             // rename files without extension
-            let noExtNames = noExt.map(item => String(item.name).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')).join(', ');
+            const noExtNames = noExt.map(item => String(item.name)).join(', ');
             this.$dialog.warning({
               title: 'Rename files?',
               content: 'The following files do not have .json extension: ' + noExtNames + '. Do you want to rename them?',
@@ -303,6 +369,8 @@ export default {
             this.series.push(item);
           }
         });
+        // Show the list anyway, with the files that did get renamed.
+        this.page = SERIES_MANAGER_PAGE;
         return;
       }
       items.forEach(item => {
@@ -413,14 +481,14 @@ export default {
         const out = Object.create(null);
         const src = groups && typeof groups === 'object' ? groups : {};
         for (const gk of Object.keys(src)) {
-          if (gk === '__proto__' || gk === 'constructor' || gk === 'prototype') continue;
+          if (UNSAFE_KEYS.has(gk)) continue;
           const v = src[gk];
           if (Array.isArray(v)) {
             out[gk] = v.map(x => norm(x));
           } else if (v && typeof v === 'object') {
             const inner = Object.create(null);
             for (const ik of Object.keys(v)) {
-              if (ik === '__proto__' || ik === 'constructor' || ik === 'prototype') continue;
+              if (UNSAFE_KEYS.has(ik)) continue;
               const iv = v[ik];
               inner[ik] = Array.isArray(iv) ? iv.map(x => norm(x)) : norm(iv);
             }
@@ -434,12 +502,12 @@ export default {
       const out = Object.create(null);
       const src = series && typeof series === 'object' ? series : {};
       for (const k of Object.keys(src)) {
-        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+        if (UNSAFE_KEYS.has(k)) continue;
         if (k === 'chapters') {
           const chapters = Object.create(null);
           const csrc = src.chapters && typeof src.chapters === 'object' ? src.chapters : {};
           for (const ck of Object.keys(csrc)) {
-            if (ck === '__proto__' || ck === 'constructor' || ck === 'prototype') continue;
+            if (UNSAFE_KEYS.has(ck)) continue;
             const c = csrc[ck] || {};
             chapters[ck] = JSON.stringify({
               title: norm(c.title),
@@ -529,12 +597,12 @@ export default {
     computeSeriesDiff(oldSeries, newSeries) {
       // Discord renders plain text/Markdown, not HTML, so HTML-escaping here only
       // leaks entities like &#39; into the message. Keep values verbatim.
-      const esc = (v) => String(v == null ? '' : v);
+      const txt = (v) => String(v == null ? '' : v);
       if (!oldSeries) {
         // New series: one entry listing all chapters.
         const chapters = Object.keys(newSeries.chapters || {});
         const lines = ['+ New series'];
-        chapters.slice(0, 20).forEach(k => { lines.push('+ Chapter ' + esc(k)); });
+        chapters.slice(0, 20).forEach(k => { lines.push('+ Chapter ' + txt(k)); });
         if (chapters.length > 20) lines.push('+ ... and ' + (chapters.length - 20) + ' more');
         return [{ title: 'New series', diff: lines.join('\n') }];
       }
@@ -547,13 +615,13 @@ export default {
       // Added chapters
       const added = newKeys.filter(k => !Object.prototype.hasOwnProperty.call(oldChapters, k));
       if (added.length > 0) {
-        entries.push({ title: 'Added chapters', diff: added.map(k => '+ Chapter ' + esc(k)).join('\n') });
+        entries.push({ title: 'Added chapters', diff: added.map(k => '+ Chapter ' + txt(k)).join('\n') });
       }
 
       // Removed chapters
       const removed = oldKeys.filter(k => !Object.prototype.hasOwnProperty.call(newChapters, k));
       if (removed.length > 0) {
-        entries.push({ title: 'Removed chapters', diff: removed.map(k => '- Chapter ' + esc(k)).join('\n') });
+        entries.push({ title: 'Removed chapters', diff: removed.map(k => '- Chapter ' + txt(k)).join('\n') });
       }
 
       // Changed chapters
@@ -562,16 +630,16 @@ export default {
         const n = newChapters[k];
         const changes = [];
         if (o.title !== n.title) {
-          changes.push('- title: "' + esc(o.title || '') + '"');
-          changes.push('+ title: "' + esc(n.title || '') + '"');
+          changes.push('- title: "' + txt(o.title || '') + '"');
+          changes.push('+ title: "' + txt(n.title || '') + '"');
         }
         if (o.volume !== n.volume) {
-          changes.push('- volume: "' + esc(o.volume || '') + '"');
-          changes.push('+ volume: "' + esc(n.volume || '') + '"');
+          changes.push('- volume: "' + txt(o.volume || '') + '"');
+          changes.push('+ volume: "' + txt(n.volume || '') + '"');
         }
         if (o.last_updated !== n.last_updated) {
-          changes.push('- date: ' + esc(o.last_updated || ''));
-          changes.push('+ date: ' + esc(n.last_updated || ''));
+          changes.push('- date: ' + txt(o.last_updated || ''));
+          changes.push('+ date: ' + txt(n.last_updated || ''));
         }
         const oldPages = Array.isArray(o.groups) ? o.groups : (o.groups ? Object.values(o.groups).flat() : []);
         const newPages = Array.isArray(n.groups) ? n.groups : (n.groups ? Object.values(n.groups).flat() : []);
@@ -599,7 +667,7 @@ export default {
           changes.push('+ pages: ' + newReal.length + (parts.length > 0 ? ' (' + parts.join(', ') + ')' : ''));
         }
         if (changes.length > 0) {
-          entries.push({ title: 'Chapter ' + esc(k), diff: changes.join('\n') });
+          entries.push({ title: 'Chapter ' + txt(k), diff: changes.join('\n') });
         }
       });
 
@@ -608,8 +676,8 @@ export default {
       const metaChanges = [];
       metaFields.forEach(f => {
         if (oldSeries[f] !== newSeries[f]) {
-          metaChanges.push('- ' + f + ': "' + esc(oldSeries[f] || '') + '"');
-          metaChanges.push('+ ' + f + ': "' + esc(newSeries[f] || '') + '"');
+          metaChanges.push('- ' + f + ': "' + txt(oldSeries[f] || '') + '"');
+          metaChanges.push('+ ' + f + ': "' + txt(newSeries[f] || '') + '"');
         }
       });
       if (metaChanges.length > 0) {
@@ -810,6 +878,9 @@ export default {
       loadingStatus: '',
       fs: null,
       series: [],
+      // series file name -> Image Chest post id (from _imgchest.json)
+      imgchestPosts: {},
+      showSettings: false,
       selectedSeries: null,
       originalSeries: null,
     }
@@ -846,15 +917,29 @@ export default {
     z-index: 1000;
   }
   .loading-overlay .card { text-align: center; }
-  .loading-dismiss {
-    margin-top: 12px;
-    background: var(--surface-2);
+  .masthead { position: relative; }
+  .settings-btn {
+    position: absolute;
+    top: 14px;
+    right: 0;
+    width: 38px;
+    height: 38px;
+    display: grid;
+    place-items: center;
     border: 1px solid var(--hair);
-    color: var(--ink);
-    border-radius: 7px;
-    padding: 6px 14px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    color: var(--ink-2);
     cursor: pointer;
-    font-size: 13px;
   }
-  .loading-dismiss:hover { background: var(--surface-3); }
+  .settings-btn:hover { color: var(--ink); border-color: var(--accent); }
+  .settings-btn svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
 </style>

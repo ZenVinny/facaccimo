@@ -15,10 +15,13 @@ const PORT = Number(process.env.PORT) || 3000;
 
 const STRIP_REQUEST_HEADERS = ['host', 'origin', 'referer', 'connection'];
 const STRIP_RESPONSE_HEADERS = ['connection', 'transfer-encoding', 'access-control-allow-origin'];
-const DEFAULT_TIMEOUT_MS = 30000;
+// Image uploads can take a while, so the default is generous; override with
+// UPSTREAM_TIMEOUT_MS.
+const DEFAULT_TIMEOUT_MS = 120000;
 const parsedTimeout = Number(process.env.UPSTREAM_TIMEOUT_MS);
 const UPSTREAM_TIMEOUT_MS = Number.isFinite(parsedTimeout) && parsedTimeout > 0 ? parsedTimeout : DEFAULT_TIMEOUT_MS;
-const MAX_BODY_BYTES = Number(process.env.MAX_BODY_BYTES) || 10 * 1024 * 1024;
+// Image Chest accepts up to 20 MB per file and 20 files per request.
+const MAX_BODY_BYTES = Number(process.env.MAX_BODY_BYTES) || 64 * 1024 * 1024;
 
 // Hosts the app legitimately needs to reach through the proxy.
 // Single source of truth: allowed-hosts.json (shared with src/CorsProxy.js).
@@ -103,6 +106,11 @@ const server = http.createServer((req, res) => {
   let target = req.url.slice(1);
   let targetUrl;
   try {
+    // The web app percent-encodes the whole upstream URL ("host%2Fpath"), so
+    // decode it back before parsing. A plain host/path request is unaffected.
+    if (target.indexOf('%') !== -1) {
+      target = decodeURIComponent(target);
+    }
     if (!/^https?:\/\//i.test(target)) {
       const check = new URL('https://' + target);
       const checkHost = check.hostname.replace(/^\[|\]$/g, '');

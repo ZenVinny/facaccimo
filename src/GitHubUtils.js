@@ -173,12 +173,18 @@ export default class GitHubUtils {
     }
 
     static addSeries(name, series, username, pat, fs, email) {
+        return this.writeJsonFile(name, series, username, pat, fs, email);
+    }
+
+    // Write and commit any JSON file in the repo root (series files, sidecar
+    // files like _imgchest.json, ...).
+    static writeJsonFile(name, data, username, pat, fs, email) {
         if (typeof name !== 'string' || !name || /[\\/]/.test(name) || name === '.' || name === '..') {
             return Promise.reject(new Error('Invalid series file name'));
         }
         return this.push(
             this.commit(
-                fs.promises.writeFile('/' + name, JSON.stringify(series, null, 2))
+                fs.promises.writeFile('/' + name, JSON.stringify(data, null, 2))
                     .then(() => {
                         return git.add({
                             fs: fs,

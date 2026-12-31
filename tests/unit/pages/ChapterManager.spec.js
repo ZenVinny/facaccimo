@@ -49,6 +49,27 @@ describe('ChapterManager pure methods', () => {
     });
   });
 
+  describe('chapterDate', () => {
+    it('returns an empty string when the chapter has no valid last_updated', () => {
+      const ch = makeChapter('One');
+      ch.last_updated = '';
+      const w = makeWrapper({ '1': ch });
+      expect(w.vm.chapterDate('1')).toBe('');
+    });
+
+    it('returns an empty string for an unknown chapter key', () => {
+      const w = makeWrapper({ '1': makeChapter('One') });
+      expect(w.vm.chapterDate('missing')).toBe('');
+    });
+
+    it('formats a valid last_updated timestamp', () => {
+      const ch = makeChapter('One');
+      ch.last_updated = '1700000000';
+      const w = makeWrapper({ '1': ch });
+      expect(w.vm.chapterDate('1')).toBe(new Date(1700000000 * 1000).toLocaleDateString());
+    });
+  });
+
   describe('batchCreateChapters', () => {
     it('returns early when promptPair is cancelled', async () => {
       const w = makeWrapper({ '1': new Chapter('1', '', null, {}) });

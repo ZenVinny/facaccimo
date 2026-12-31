@@ -34,9 +34,9 @@
           </td>
           <td>
             <div class="cn">
-              <span class="cnum" :class="{ zero: chapterCount(item) === 0 }">{{ chapterCount(item) }}</span>
-              <span class="vol" :class="{ empty: volumeCount(item) === 0 }">
-                {{ volumeCount(item) ? volumeCount(item) + ' vol' : '—' }}
+              <span class="cnum" :class="{ zero: item.chapterCount === 0 }">{{ item.chapterCount }}</span>
+              <span class="vol">
+                {{ item.volumeCount ? item.volumeCount + ' vol' : '—' }}
               </span>
             </div>
           </td>
@@ -67,6 +67,9 @@
 <script>
 export default {
   name: "SeriesManager",
+  props: {
+    series: Array,
+  },
   data: function() {
     return {
       query: ""
@@ -80,13 +83,17 @@ export default {
         return an.localeCompare(bn, undefined, { sensitivity: 'base' });
       });
       const term = this.query.trim().toLowerCase();
-      if (!term) {
-        return sorted;
-      }
-      return sorted.filter(item => {
-        const haystack = (item.name + " " + (item.data.title || "")).toLowerCase();
-        return haystack.indexOf(term) !== -1;
+      const withCounts = item => ({
+        ...item,
+        chapterCount: this.chapterCount(item),
+        volumeCount: this.volumeCount(item)
       });
+      if (!term) {
+        return sorted.map(withCounts);
+      }
+      return sorted
+          .filter(item => (item.name + " " + (item.data.title || "")).toLowerCase().includes(term))
+          .map(withCounts);
     },
   },
   methods: {
@@ -131,7 +138,7 @@ export default {
     },
     goToSeries(name, isNew = false) {
       name = String(name || "").trim().replace(/\s+/g, "-");
-      name = name.replace(/[\\/\\\\:*?"<>|]/g, '');
+      name = name.replace(/[\\/:*?"<>|]/g, '');
       if (!name) {
         this.$message.warning('File name cannot be empty');
         return;
@@ -145,9 +152,6 @@ export default {
       }
       this.$emit("series", name);
     },
-  },
-  props: {
-    series: Array,
   },
 };
 </script>
@@ -300,7 +304,6 @@ export default {
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
-.vol.empty { color: var(--ink-3); }
 .acts {
   display: flex;
   align-items: center;

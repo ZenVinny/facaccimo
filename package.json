@@ -45,7 +45,15 @@
     "parserOptions": {
       "parser": "@babel/eslint-parser"
     },
-    "rules": {}
+    "rules": {},
+    "overrides": [
+      {
+        "files": ["tests/**/*.js"],
+        "env": {
+          "jest": true
+        }
+      }
+    ]
   },
   "jest": {
     "testEnvironment": "jsdom",

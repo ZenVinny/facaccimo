@@ -10,6 +10,13 @@ export default class CorsProxy {
     static ALLOWED_PROXY_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
 
     static get(url, headers, options) {
+        return CorsProxy.request('GET', url, undefined, headers, options);
+    }
+
+    // Generic proxy call. `body` may be a string or a FormData instance; for
+    // multipart uploads leave Content-Type unset so the browser adds the
+    // boundary. `options.timeoutMs` overrides the default timeout.
+    static request(method, url, body, headers, options) {
         // Validate and normalize the upstream URL without mutating arbitrary substrings.
         if (typeof url !== 'string') {
             return Promise.reject(new Error('Invalid URL'));
@@ -46,10 +53,15 @@ export default class CorsProxy {
         }
         // Fallback timeout when AbortController is unavailable.
         let timeoutHandle = null;
-        const fetchPromise = fetch(CorsProxy.getProxyUrl() + '/' + encodeURIComponent(normalized), {
+        const init = {
+            method: method || 'GET',
             headers: headers,
             signal: controller ? controller.signal : undefined
-        });
+        };
+        if (body !== undefined && body !== null) {
+            init.body = body;
+        }
+        const fetchPromise = fetch(CorsProxy.getProxyUrl() + '/' + encodeURIComponent(normalized), init);
         const timeoutPromise = controller ? null : new Promise((_, reject) => {
             timeoutHandle = setTimeout(() => reject(new Error('timeout')), timeoutMs);
         });

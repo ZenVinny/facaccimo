@@ -1,104 +1,98 @@
 <template>
 <!-- eslint-disable vue/no-mutating-props -->
   <div>
-    <div class="modal-overlay" v-if="isImporting" role="dialog" aria-modal="true" @click.self="isImporting = false" @keydown.esc="isImporting = false">
-      <div class="modal-card">
-        <header class="modal-card-head">
-          <p class="modal-card-title">Import</p>
-        </header>
-        <section class="modal-card-body">
-          <div v-if="importType === IMPORT_TYPE_REDDIT">
-            Paste URL to Reddit Post
-            <p class="is-italic">You can include multiple posts by pasting multiple URLs in separate lines</p>
-          </div>
-          <div v-else-if="importType === IMPORT_TYPE_GDRIVE">
-            Paste URL to Google Drive shared image
-            <p class="is-italic">You can include multiple images by pasting multiple URLs in separate lines</p>
-          </div>
-          <div v-else-if="importType === IMPORT_TYPE_IMGUR">
-            Paste URL to Imgur album
-            <p class="is-italic">You can include multiple albums by pasting multiple URLs in separate lines</p>
-          </div>
-          <div class="field">
-            <div class="control">
-              <textarea class="textarea" v-model="importContent"></textarea>
-            </div>
-          </div>
-        </section>
-        <footer class="modal-card-foot">
-          <button class="btn-cancel" @click="isImporting = false">Cancel</button>
-          <button class="btn-primary" @click="finishImport()">Import</button>
-        </footer>
+    <BaseModal v-if="isImporting" @close="isImporting = false">
+      <template #title>Import</template>
+      <div v-if="importType === IMPORT_TYPE_REDDIT">
+        Paste URL to Reddit Post
+        <p class="is-italic">You can include multiple posts by pasting multiple URLs in separate lines</p>
       </div>
-    </div>
+      <div v-else-if="importType === IMPORT_TYPE_GDRIVE">
+        Paste URL to Google Drive shared image
+        <p class="is-italic">You can include multiple images by pasting multiple URLs in separate lines</p>
+      </div>
+      <div v-else-if="importType === IMPORT_TYPE_IMGUR">
+        Paste URL to Imgur album
+        <p class="is-italic">You can include multiple albums by pasting multiple URLs in separate lines</p>
+      </div>
+      <div class="field">
+        <div class="control">
+          <textarea class="textarea" v-model="importContent"></textarea>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn-cancel" @click="isImporting = false">Cancel</button>
+        <button class="btn-primary" @click="finishImport()">Import</button>
+      </template>
+    </BaseModal>
 
-    <div>
-      <div class="column">
-        <div class="card">
-          <header class="card-header">
-            <p class="card-header-title">
-              Chapter
-            </p>
-            <div class="buttons">
-              <button class="btn-danger" @click="discard">Discard</button>
-              <button class="btn-success" @click="save">Save</button>
-            </div>
-          </header>
-          <div class="card-content">
-            <div class="content">
-              <section>
-                <div class="field">
-                  <label class="label">Title</label>
+    <div class="column">
+      <div class="card">
+        <header class="card-header">
+          <p class="card-header-title">
+            Chapter
+          </p>
+          <div class="buttons">
+            <button class="btn-danger" @click="discard">Discard</button>
+            <button class="btn-success" @click="save">Save</button>
+          </div>
+        </header>
+        <div class="card-content">
+          <div class="content">
+            <section>
+              <div class="field">
+                <label class="label">Title</label>
+                <div class="control">
+                  <input class="input" v-model="chapter.title">
+                </div>
+              </div>
+              <div class="field is-grouped">
+                <div class="field" style="flex: 1;">
+                  <label class="label">Volume</label>
                   <div class="control">
-                    <input class="input" v-model="chapter.title">
+                    <input class="input" type="number" v-model="chapter.volume" @input="coerceVolume">
                   </div>
                 </div>
-                <div class="field is-grouped">
-                  <div class="field" style="flex: 1;">
-                    <label class="label">Volume</label>
-                    <div class="control">
-                      <input class="input" type="number" v-model="chapter.volume" @input="coerceVolume">
-                    </div>
-                  </div>
-                  <div class="field" style="flex: 1;">
-                    <label class="label">Last updated</label>
-                    <div class="control">
-                      <input class="input" type="datetime-local" v-model="datetimeLocal">
-                    </div>
-                  </div>
-                </div>
-                <div class="field">
-                  <label class="label">Group name</label>
+                <div class="field" style="flex: 1;">
+                  <label class="label">Last updated</label>
                   <div class="control">
-                    <input class="input" v-model="groupName">
+                    <input class="input" type="datetime-local" v-model="datetimeLocal">
                   </div>
                 </div>
-                <div class="field">
-                  <label class="checkbox">
-                    <input type="checkbox" v-model="isProxy">
-                    Proxy
-                  </label>
+              </div>
+              <div class="field">
+                <label class="label">Group name</label>
+                <div class="control">
+                  <input class="input" v-model="groupName">
                 </div>
-                <div v-if="isProxy" class="field">
-                  <label class="label">Chapter URL</label>
-                  <div class="control">
-                    <input class="input" v-model="pages" @input="onProxyUrlChange">
-                  </div>
-                  <p class="help">Paste MangaDex/MangaSee/Imgur/MangaKatana URL above and it should be automatically turned into <code>/proxy/api/</code> URL</p>
+              </div>
+              <div class="field">
+                <label class="checkbox">
+                  <input type="checkbox" v-model="isProxy">
+                  Proxy
+                </label>
+              </div>
+              <div v-if="isProxy" class="field">
+                <label class="label">Chapter URL</label>
+                <div class="control">
+                  <input class="input" v-model="pages" @input="onProxyUrlChange">
                 </div>
-                <div v-else class="field">
-                  <label class="label">List of image URLs</label>
-                  <div class="control">
-                    <textarea class="textarea" v-model="pages"></textarea>
-                  </div>
-                  <div class="has-text-right" style="margin-top: 8px;">
-                    <button class="btn-primary" @click="openRedditDialog">Reddit Gallery</button>
-                    <button class="btn-primary" @click="openGDriveDialog">Google Drive</button>
-                    <button class="btn-primary" @click="openImgurDialog">Imgur Album</button>
-                  </div>
+                <p class="help">Paste MangaDex/MangaSee/Imgur/MangaKatana URL above and it should be automatically turned into <code>/proxy/api/</code> URL</p>
+              </div>
+              <div v-else class="field">
+                <label class="label">List of image URLs</label>
+                <div class="control">
+                  <textarea class="textarea" v-model="pages"></textarea>
                 </div>
-              </section>
-            </div>
+                <div class="has-text-right" style="margin-top: 8px;">
+                  <button class="btn-primary" @click="openImport(IMPORT_TYPE_REDDIT)">Reddit Gallery</button>
+                  <button class="btn-primary" @click="openImport(IMPORT_TYPE_GDRIVE)">Google Drive</button>
+                  <button class="btn-primary" @click="openImport(IMPORT_TYPE_IMGUR)">Imgur Album</button>
+                  <button class="btn-primary" :disabled="uploading" @click="openImageUpload">Upload images</button>
+                  <input ref="imageInput" type="file" accept="image/*,video/mp4" multiple hidden @change="onImagesPicked">
+                </div>
+              </div>
+            </section>
           </div>
         </div>
       </div>
@@ -107,15 +101,29 @@
 </template>
 
 <script>
-/* eslint-disable */
+// This page edits the chapter it receives in place (the object is the live
+// model), so the prop-mutation rule stays off for the script as it is for the
+// template above — every other rule still applies.
+/* eslint-disable vue/no-mutating-props */
 import Groups from "@/model/Groups";
 import Reddit from "@/Reddit";
 import GDrive from "@/GDrive";
 import Imgur from "@/Imgur";
 import PageProxy from "@/model/Proxy";
+import BaseModal from "@/components/BaseModal";
+import ImgChest from "@/ImgChest";
 
 export default {
   name: 'ChapterEditor',
+  components: { BaseModal },
+  props: {
+    chapter: Object,
+    chapterKey: String,
+    // Series context used to create the Image Chest post on first upload.
+    seriesName: String,
+    seriesTitle: String,
+    postId: String
+  },
   data: function () {
     return {
       IMPORT_TYPE_REDDIT: 'reddit',
@@ -126,13 +134,13 @@ export default {
       pagesAtProxyOn: '',
       groupName: '',
       originalGroupName: '',
-      datetime: new Date(),
       datetimeLocal: '',
       originalDatetimeLocal: '',
-    savedFingerprint: '',
+      savedFingerprint: '',
       isImporting: false,
       importType: null,
-      importContent: ''
+      importContent: '',
+      uploading: false
     }
   },
   beforeMount() {
@@ -141,13 +149,9 @@ export default {
     this.pages = Groups.getPages(this.chapter.groups);
     this.groupName = Groups.getGroupName(this.chapter.groups);
     this.originalGroupName = Groups.getGroupName(this.chapter.groups);
-    this.datetime = this.chapter.getLastUpdated();
     // Convert to datetime-local format
-    let d = this.datetime;
-    if (!(d instanceof Date) || isNaN(d.getTime())) {
-      d = new Date();
-    }
-    this.datetime = d;
+    const lastUpdated = this.chapter.getLastUpdated();
+    const d = (lastUpdated instanceof Date && !isNaN(lastUpdated.getTime())) ? lastUpdated : new Date();
     const pad = n => String(n).padStart(2, '0');
     this.datetimeLocal = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     this.originalDatetimeLocal = this.datetimeLocal;
@@ -245,35 +249,95 @@ export default {
       this.savedFingerprint = this.computeFingerprint();
       this.$emit('save', this.chapterKey, this.chapter);
     },
-    openRedditDialog() {
-      this.importType = this.IMPORT_TYPE_REDDIT;
+    openImageUpload() {
+      if (this.uploading) return;
+      if (!window.localStorage.getItem(ImgChest.TOKEN_STORAGE_KEY)) {
+        this.$message.error('Set the Image Chest token in Settings first');
+        return;
+      }
+      const input = this.$refs.imageInput;
+      if (input) {
+        input.value = '';
+        input.click();
+      }
+    },
+    async onImagesPicked(event) {
+      const files = Array.from((event.target && event.target.files) || []);
+      if (files.length === 0 || this.uploading) return;
+      const token = window.localStorage.getItem(ImgChest.TOKEN_STORAGE_KEY) || '';
+      if (!token) {
+        this.$message.error('Set the Image Chest token in Settings first');
+        return;
+      }
+      try {
+        ImgChest.validateFiles(files);
+      } catch (e) {
+        this.$message.error(e.message);
+        return;
+      }
+      this.uploading = true;
+      this.$emit('loading', 'Uploading images');
+      let links = [];
+      const progress = (done, total) => this.$emit('loading', 'Uploading images ' + done + '/' + total);
+      try {
+        let postId = this.postId;
+        if (!postId) {
+          // A new post must carry its first images: the API rejects an empty one.
+          const privacy = window.localStorage.getItem(ImgChest.PRIVACY_STORAGE_KEY) || ImgChest.DEFAULT_PRIVACY;
+          const firstBatch = files.slice(0, ImgChest.MAX_FILES_PER_REQUEST);
+          const post = await ImgChest.createPost(token,
+              this.seriesTitle || this.seriesName || 'Series', privacy, firstBatch);
+          postId = post.id;
+          this.$emit('imgchest-post', postId);
+          links = ImgChest.sortedLinks(post, firstBatch.length);
+          const rest = files.slice(firstBatch.length);
+          if (rest.length > 0) {
+            links = links.concat(await ImgChest.uploadFiles(token, postId, rest, { onProgress: progress }));
+          }
+        } else {
+          links = await ImgChest.uploadFiles(token, postId, files, { onProgress: progress });
+        }
+        if (links.length > 0) {
+          this.appendPages(links.join('\n'));
+        }
+        this.$message.success('Uploaded ' + links.length + ' image' + (links.length === 1 ? '' : 's'));
+      } catch (err) {
+        const partial = links.concat(err && err.links ? err.links : []);
+        if (partial.length > 0) {
+          this.appendPages(partial.join('\n'));
+        }
+        this.$message.error('Image upload failed: ' + (err && err.message ? err.message : 'unknown error'));
+      } finally {
+        this.uploading = false;
+        this.$emit('loaded');
+      }
+    },
+    openImport(type) {
+      this.importType = type;
       this.importContent = '';
       this.isImporting = true;
     },
-    openGDriveDialog() {
-      this.importType = this.IMPORT_TYPE_GDRIVE;
-      this.importContent = '';
-      this.isImporting = true;
-    },
-    openImgurDialog() {
-      this.importType = this.IMPORT_TYPE_IMGUR;
-      this.importContent = '';
-      this.isImporting = true;
+    appendPages(text) {
+      if (text) {
+        this.pages += (this.pages.length === 0 ? '' : '\n') + text;
+      }
     },
     finishImport() {
-      if (this.importType === this.IMPORT_TYPE_REDDIT) {
-        this.parseReddit(this.importContent);
-      } else if (this.importType === this.IMPORT_TYPE_GDRIVE) {
-        this.parseGDrive(this.importContent);
-      } else if (this.importType === this.IMPORT_TYPE_IMGUR) {
-        this.parseImgur(this.importContent);
+      const parsers = {
+        [this.IMPORT_TYPE_REDDIT]: 'parseReddit',
+        [this.IMPORT_TYPE_GDRIVE]: 'parseGDrive',
+        [this.IMPORT_TYPE_IMGUR]: 'parseImgur'
+      };
+      const parser = parsers[this.importType];
+      if (parser) {
+        this[parser](this.importContent);
       }
     },
     parseGDrive(urls) {
       if (GDrive.isGDriveUrl(urls)) {
         this.isImporting = false;
         try {
-          this.pages += (this.pages.length === 0 ? '' : '\n') + GDrive.getImgArray(urls).join('\n');
+          this.appendPages(GDrive.getImgArray(urls).join('\n'));
         } catch (error) {
           this.$message.error(error && error.message ? error.message : 'Failed to read Google Drive URLs!');
         }
@@ -286,9 +350,7 @@ export default {
         this.isImporting = false;
         this.$emit('loading', 'Getting data from Reddit');
         Reddit.getImgArray(urls).then(result => {
-          if (result.urls.length > 0) {
-            this.pages += (this.pages.length === 0 ? '' : '\n') + result.urls.join('\n');
-          }
+          this.appendPages(result.urls.join('\n'));
           this.$emit('loaded');
           if (result.urls.length === 0) {
             this.$message.error('No images found in the pasted Reddit post(s).');
@@ -314,7 +376,7 @@ export default {
             this.$emit('loaded');
             return;
           }
-          this.pages += (this.pages.length === 0 ? '' : '\n') + value.join('\n');
+          this.appendPages(value.join('\n'));
           this.$emit('loaded');
         })
             .catch(() => {
@@ -331,10 +393,6 @@ export default {
         this.pages = proxy.getProxyUrl(this.pages);
       }
     }
-  },
-  props: {
-    chapter: Object,
-    chapterKey: String
   }
 }
 </script>
@@ -351,86 +409,5 @@ export default {
     padding: 2px 6px;
     border-radius: 4px;
     font-size: 12px;
-  }
-  .modal-overlay {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(4, 5, 7, .72);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 1000;
-  }
-  .modal-card {
-    background: var(--surface);
-    border: 1px solid var(--hair);
-    border-radius: 12px;
-    box-shadow: 0 30px 70px rgba(0, 0, 0, .6);
-    color: var(--ink);
-    max-width: 500px;
-    width: 90%;
-    max-height: 80vh;
-    overflow-y: auto;
-  }
-  .modal-card-head {
-    padding: 14px 18px;
-    border-bottom: 1px solid var(--hair);
-  }
-  .modal-card-title {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--ink);
-  }
-  .modal-card-body {
-    padding: 18px;
-    color: var(--ink-2);
-  }
-  .modal-card-foot {
-    padding: 14px 18px;
-    border-top: 1px solid var(--hair);
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-  .btn-cancel {
-    background: var(--surface-2);
-    border: 1px solid var(--hair);
-    color: var(--ink);
-    border-radius: 7px;
-    padding: 8px 16px;
-    cursor: pointer;
-    font-size: 13.5px;
-  }
-  .btn-primary {
-    background: var(--accent);
-    border: 0;
-    color: #fff;
-    border-radius: 7px;
-    padding: 8px 16px;
-    cursor: pointer;
-    font-size: 13.5px;
-    font-weight: 500;
-  }
-  .btn-primary:hover { background: var(--accent-hi); }
-  .btn-danger {
-    background: var(--danger);
-    border: 0;
-    color: #fff;
-    border-radius: 7px;
-    padding: 8px 16px;
-    cursor: pointer;
-    font-size: 13.5px;
-  }
-  .btn-success {
-    background: #2f9e63;
-    border: 0;
-    color: #fff;
-    border-radius: 7px;
-    padding: 8px 16px;
-    cursor: pointer;
-    font-size: 13.5px;
   }
 </style>
